@@ -1,5 +1,7 @@
 # Notes for Claude Code
 
+> **Moved:** Will My Money Be Enough? is now part of the Money Tracking app (https://popo54321.github.io/Money-Tracking/). `index.html` (and `404.html`, a copy) is a moving notice in English, Thai and Chinese with a button to Money Tracking, which has no link that opens one of its pages directly. `sw.js` now only removes the old offline copy (just the `wmmbe-` caches, since Money Tracking shares the site). The old app is kept, unlinked, as `legacy.html`; the tests run against it.
+
 ## What this is
 A static, no-build web app: "Will My Money Be Enough?", a gamified retirement and money-health planner in English, Thai and Simplified Chinese. It's plain HTML, CSS and vanilla JavaScript; there are no frameworks and no bundler. Read `README.md` first.
 
@@ -9,7 +11,7 @@ A static, no-build web app: "Will My Money Be Enough?", a gamified retirement an
 - `npm test`: the check above plus a headless browser smoke test across all languages and all three tabs. It fails on script errors, untranslated keys or unfilled placeholders.
 
 ## Where things are
-- `index.html`: markup only. Static text uses `data-t="key"` (textContent), `data-l="key"` + `data-h="hintKey"` (labels with hints) and `data-ph="key"` (placeholders). `applyStatic()` in `app.js` fills them.
+- `legacy.html` (the old app's page, formerly `index.html`): markup only. Static text uses `data-t="key"` (textContent), `data-l="key"` + `data-h="hintKey"` (labels with hints) and `data-ph="key"` (placeholders). `applyStatic()` in `app.js` fills them.
 - `js/i18n/{en,th,zh}.js`: all text, as `MMA.i18n.<lang> = { key: 'text {placeholder}' }`. They load before `app.js`.
 - `js/icons.js`: `MMA.icons`, 64×64 SVG strings for the 30 adventurer classes (Level 0 The Labourer to 29 God Emperor) plus `unknown`.
 - `js/app.js`: one IIFE. The main parts, in order:

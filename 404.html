@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#FBF6EA">
+<title>Will My Money Be Enough? has moved</title>
+<meta name="description" content="Will My Money Be Enough? is now part of the Money Tracking app.">
+<style>
+:root{--bg:#FBF6EA;--card:#FFFFFF;--ink:#2F3B35;--muted:#6F7A73;--keep:#3E8B67;--line:#E8DFCC;}
+*{box-sizing:border-box;}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.5 Nunito,"Noto Sans Thai","PingFang SC","Microsoft YaHei",system-ui,sans-serif;}
+.back{position:fixed;inset:0;background:rgba(47,59,53,.35);display:flex;align-items:center;justify-content:center;padding:16px;}
+.pop{background:var(--card);border-radius:22px;max-width:420px;width:100%;padding:26px 22px 22px;box-shadow:0 12px 40px rgba(47,59,53,.18);text-align:center;}
+.pop .ic{font-size:44px;line-height:1;margin-bottom:8px;}
+.pop h1{font-size:1.25rem;margin:0 0 10px;line-height:1.35;}
+.pop p{margin:0 0 12px;color:var(--muted);}
+.go{display:block;width:100%;margin-top:18px;padding:14px 16px;border:0;border-radius:14px;background:var(--keep);color:#fff;font:inherit;font-weight:700;font-size:1.05rem;cursor:pointer;}
+.go:focus-visible{outline:3px solid var(--ink);outline-offset:2px;}
+.langs{display:flex;gap:6px;justify-content:center;margin-top:16px;}
+.langs button{border:1px solid var(--line);background:transparent;color:var(--muted);border-radius:10px;padding:4px 10px;font:inherit;font-size:.85rem;cursor:pointer;}
+.langs button[aria-pressed="true"]{background:var(--ink);color:#fff;border-color:var(--ink);}
+</style>
+</head>
+<body>
+<div class="back">
+  <div class="pop" role="dialog" aria-modal="true" aria-labelledby="h">
+    <div class="ic" aria-hidden="true">📦</div>
+    <h1 id="h"></h1>
+    <p id="t1"></p>
+    <p id="t2"></p>
+    <button class="go" id="go" type="button"></button>
+    <div class="langs" id="langs">
+      <button type="button" data-v="en">English</button><button type="button" data-v="th">ไทย</button><button type="button" data-v="zh">中文</button>
+    </div>
+  </div>
+</div>
+<script>
+// Will My Money Be Enough? now lives inside the Money Tracking app. This page explains the move,
+// then sends people there. Money Tracking has no link that opens one of its pages, so it opens the app.
+(function(){
+  var TO = 'https://popo54321.github.io/Money-Tracking/';
+  var T = {
+    en: {h: 'Will My Money Be Enough? has moved', t1: 'Will My Money Be Enough? is now part of the Money Tracking app, with the newest version.',
+      t2: 'In Money Tracking, tap More, then Will my money be enough?', go: 'Go to Money Tracking', title: 'Will My Money Be Enough? has moved'},
+    th: {h: 'เงินเราพอไหม? ย้ายไปอยู่ในแอป Money Tracking แล้ว', t1: 'ตอนนี้เงินเราพอไหม? เป็นส่วนหนึ่งของแอป Money Tracking และเป็นเวอร์ชันใหม่ล่าสุด',
+      t2: 'ในแอป Money Tracking กดเมนู More แล้วเลือก Will my money be enough?', go: 'ไปที่ Money Tracking', title: 'เงินเราพอไหม? ย้ายแล้ว'},
+    zh: {h: '“我的钱够用吗？”已搬进 Money Tracking', t1: '“我的钱够用吗？”现在是 Money Tracking 应用的一部分，也是最新版本。',
+      t2: '打开 Money Tracking 后，点 More，再选 Will my money be enough?', go: '前往 Money Tracking', title: '“我的钱够用吗？”已搬家'}
+  };
+  var HTML_LANG = {en: 'en-GB', th: 'th', zh: 'zh-CN'};
+  // the language the old app was set to, or the phone's language
+  var lang = 'en';
+  try { var s = JSON.parse(localStorage.getItem('paying-in-stop-v4') || '{}'); if (s && s.ui && T[s.ui.lang]) lang = s.ui.lang; else throw 0; }
+  catch (e) { var n = (navigator.language || 'en').toLowerCase(); lang = n.indexOf('th') === 0 ? 'th' : (n.indexOf('zh') === 0 ? 'zh' : 'en'); }
+  function show(l){
+    lang = l; var x = T[l];
+    document.documentElement.lang = HTML_LANG[l]; document.title = x.title;
+    ['h', 't1', 't2', 'go'].forEach(function(k){ document.getElementById(k).textContent = x[k]; });
+    [].forEach.call(document.querySelectorAll('#langs button'), function(b){ b.setAttribute('aria-pressed', String(b.getAttribute('data-v') === l)); });
+  }
+  document.getElementById('langs').addEventListener('click', function(e){ var v = e.target.getAttribute && e.target.getAttribute('data-v'); if (v) show(v); });
+  document.getElementById('go').addEventListener('click', function(){ location.replace(TO); });
+  show(lang);
+  document.getElementById('go').focus();
+  // drop the old app's offline copy, only for this page (Money Tracking shares the same site)
+  if ('serviceWorker' in navigator) navigator.serviceWorker.getRegistrations().then(function(rs){
+    rs.forEach(function(r){ if (r.scope.indexOf('/will-my-money-be-enough/') > -1) r.unregister(); });
+  }).catch(function(){});
+  if (window.caches) caches.keys().then(function(ks){ ks.forEach(function(k){ if (k.indexOf('wmmbe-') === 0) caches.delete(k); }); }).catch(function(){});
+})();
+</script>
+</body>
+</html>

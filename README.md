@@ -10,6 +10,8 @@ It runs in English, Thai and Simplified Chinese (for mainland China). The Thai a
 
 It's for fun and exploring, not financial advice. The maths is real, but it runs on guesses about the future that the user chooses.
 
+> **Moved:** Will My Money Be Enough? is now part of the Money Tracking app (https://popo54321.github.io/Money-Tracking/). `index.html` (and `404.html`, a copy) is a moving notice in English, Thai and Chinese with a button to Money Tracking, which has no link that opens one of its pages directly. `sw.js` now only removes the old offline copy (just the `wmmbe-` caches, since Money Tracking shares the site). The old app is kept, unlinked, as `legacy.html`; the tests run against it.
+
 ## Run it
 
 There's no build step. Either open `index.html` in a browser, or serve the folder:
@@ -35,7 +37,7 @@ npm test                         # language check + headless browser smoke test
 
 | File | What it holds |
 |---|---|
-| `index.html` | The page structure: Calculator, Details and Result tabs, all sections |
+| `legacy.html` | The old app's page structure (the front page is now a moving notice): Calculator, Details and Result tabs, all sections |
 | `css/styles.css` | All styles: cream and night colour looks, layout and print-free design |
 | `js/i18n/en.js`, `th.js`, `zh.js` | Every piece of text, one file per language |
 | `js/icons.js` | The 30 adventurer symbols, Level 0 to 29 (original SVG drawings) |

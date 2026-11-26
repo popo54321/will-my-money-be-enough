@@ -4,7 +4,7 @@
 import { chromium } from 'playwright';
 import { fileURLToPath } from 'node:url';
 
-const url = new URL('../index.html', import.meta.url).href;
+const url = new URL('../legacy.html', import.meta.url).href;
 const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
 const errors = [];

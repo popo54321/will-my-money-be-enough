@@ -31,7 +31,7 @@ for (const key of Object.keys(dicts.en)) {
 }
 
 // keys used by the page
-const code = read('js/app.js') + read('index.html');
+const code = read('js/app.js') + read('legacy.html');
 const used = new Set();
 for (const m of code.matchAll(/data-(?:t|l|h|ph)="([\w.]+)"/g)) used.add(m[1]);
 for (const m of code.matchAll(/\bt\('([\w.]+)'/g)) used.add(m[1]);
