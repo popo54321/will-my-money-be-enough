@@ -122,10 +122,13 @@
   }
   // Plans saved before the growth guesses last changed move to today's, once. gv marks a plan saved since then: nothing in it is touched,
   // because from there on a number can be one the person typed.
-  const GUESSES = 2;
+  // 2: all the growth guesses, the calmer mix and inflation. 3: only Bitcoin's growth.
+  const GUESSES = 3;
   function freshGuesses(raw){
     if (!raw || +raw.gv >= GUESSES) return raw;
     raw = Object.assign({}, raw);
+    // typing a growth rate clears the place, so with a place chosen the growth is still our guess
+    if (+raw.gv >= 2){ if (PLACES.by(raw.place)) raw.growth = String(PLACES.by(raw.place).g); return raw; }
     // the default inflation moved from 3.5% to 3% (about the world average)
     if (String(raw.infl).trim() === '3.5') raw.infl = '3';
     const x = PLACES.by(raw.place), y = PLACES.by(raw.place2), o = Object.assign({}, raw), was = h => h.o2 === undefined ? h.g2 : h.o2;
@@ -191,6 +194,8 @@
   const laterIsGuess = raw => { const x = PLACES.by(raw.place); if (x) return +raw.growth2 === x.g2; const ps = raw.place === 'split' && splitOf(raw.placeMix); return !!ps && Math.abs(laterOf(ps) - raw.growth2) < 0.051; };
   // the growth after you stop work that a split starts with: its places' calmer mixes, weighted by how much is in each
   const laterOf = ps => { const w = h => ((+h.a || 0) + (+h.m || 0) * 120) || 1, W = ps.reduce((s, h) => s + w(h), 0); return Math.round(ps.reduce((s, h) => s + w(h) * rateOf(h).g2, 0) / W * 10) / 10; };
+  // the typical yearly fee of the place chosen, until you stop work or after; a split works out its own in settle()
+  const feeFor = (raw, later) => { const x = PLACES.by(raw.place), y = later && PLACES.by(raw.place2); return (y ? y.f : x ? (later ? x.f2 : x.f) : 0) / 100; };
   function parse(raw){
     const g = (k, fb) => {
       const typed = String(raw[k] === undefined || raw[k] === null ? '' : raw[k]).trim();
@@ -237,7 +242,8 @@
       start: Math.max(0, g('start', 0)), X: stopped ? 0 : Math.max(0, g('monthly', 0)), raise: clamp(g('raise', 0), -10, 20) / 100,
       infl: clamp(g('infl', 0), 0, 25) / 100, growth: clamp(g('growth', 0), -20, 40) / 100, growthR: clamp(g('growth2', 0), -20, 40) / 100,
       age, years, retire, badRetire, noRetire, keeps, stopped, spend: Math.max(0, g('spend', 0)),
-      fees: clamp(g('fees', 0), 0, 10) / 100, tax: clamp(g('tax', 0), 0, 90) / 100, legacy: Math.max(0, g('legacy', 0)),
+      // a fee someone typed (0 counts) is used for everything; otherwise each place has a typical one
+      feeAuto: !has('fees'), fees: has('fees') ? clamp(g('fees', 0), 0, 10) / 100 : feeFor(raw, false), feesR: has('fees') ? clamp(g('fees', 0), 0, 10) / 100 : feeFor(raw, true), tax: clamp(g('tax', 0), 0, 90) / 100, legacy: Math.max(0, g('legacy', 0)),
       steps, incomes, oneoffs,
       two, pAge, pRetire, pAuto, badPartner, pStart: two ? Math.max(0, g('pStart', 0)) : 0, pX: two ? Math.max(0, g('pMonthly', 0)) : 0,
       // the partner's own growth rates count only once “Same growth as yours” is unticked
@@ -295,7 +301,7 @@
   function settle(p){
     p.hold = null; p.adding = null;
     if (!p.parts){
-      if (p.here){ p.growthR = p.growth; p.vol2 = p.vol1; }
+      if (p.here){ p.growthR = p.growth; p.vol2 = p.vol1; if (p.feeAuto) p.feesR = p.fees; }
       if (p.blend && p.years > 0) p.hold = [{id: 'you', g: p.ownGrowth, v: p.ownVol1, a: p.start, s: 1, pm: 0, rule: null, to: -1},
         {id: 'partner', g: p.pGrowth === null ? p.ownGrowth : p.pGrowth, v: p.pVol1 === null ? p.ownVol1 : p.pVol1, a: p.pStart, s: 0, pm: p.pX, rule: null, to: -1}];
       return p;
@@ -303,16 +309,18 @@
     const ps = p.parts, A = ps.reduce((s, h) => s + (+h.a || 0), 0), M = ps.reduce((s, h) => s + (+h.m || 0), 0), n = ps.length;
     const wA = h => A > 0 ? (+h.a || 0) / A : (M > 0 ? (+h.m || 0) / M : 1 / n), wM = h => M > 0 ? (+h.m || 0) / M : wA(h);
     const hold = ps.map(h => { const r = rateOf(h), rl = h.rule;
-      return {id: h.p, g: r.g / 100, v: r.v / 100, g2: r.g2 / 100, v2: r.v2 / 100, a: p.start * wA(h), s: wM(h), pm: 0,
+      return {id: h.p, f: p.feeAuto ? (r.f || 0) / 100 : p.fees, f2: p.feeAuto ? (r.f2 || 0) / 100 : p.fees, g: r.g / 100, v: r.v / 100, g2: r.g2 / 100, v2: r.v2 / 100, a: p.start * wA(h), s: wM(h), pm: 0,
         rule: rl && rl.v > 0 && !(rl.k === 'unit' && !(rl.price > 0)) ? {k: rl.k, v: rl.k === 'age' ? Math.max(0, Math.round(rl.v) - p.age) : +rl.v, price: +rl.price || 0} : null,
         to: h.to === undefined || h.to === null || h.to === '' || !ps[+h.to] ? -1 : +h.to}; });
     // a partner's money is spread the same way as yours, or kept as a part of its own when they invest differently
     if (p.two && (p.pStart > 0 || p.pX > 0)){
       if (p.pGrowth === null && p.pVol1 === null) hold.forEach((h, i) => { h.a += p.pStart * wA(ps[i]); h.pm = p.pX * h.s; });
-      else hold.push({id: 'partner', g: p.pGrowth === null ? p.ownGrowth : p.pGrowth, v: p.pVol1 === null ? p.ownVol1 : p.pVol1, g2: p.ownGrowthR, v2: p.ownVol2, a: p.pStart, s: 0, pm: p.pX, rule: null, to: -1});
+      else hold.push({id: 'partner', f: p.feeAuto ? 0 : p.fees, f2: p.feeAuto ? 0 : p.fees, g: p.pGrowth === null ? p.ownGrowth : p.pGrowth, v: p.pVol1 === null ? p.ownVol1 : p.pVol1, g2: p.ownGrowthR, v2: p.ownVol2, a: p.pStart, s: 0, pm: p.pX, rule: null, to: -1});
     }
     // steady growth, year by year, following the stop rules
-    const mr = g => Math.pow((1 + g) * (1 - p.fees) / (1 + p.infl), 1 / 12) - 1, N = p.years, H2 = p.two ? Math.max(0, p.pRetire - p.pAge) : 0;
+    // the plan's fee, for the steady-growth sums: each place's, by how much is in it
+    if (p.feeAuto){ const w = h => h.a + p.X * h.s * 120 + h.pm * 120, W = hold.reduce((s, h) => s + w(h), 0); p.fees = W > 0 ? hold.reduce((s, h) => s + w(h) * h.f, 0) / W : hold.reduce((s, h) => s + h.f, 0) / n; p.feesR = p.here ? p.fees : W > 0 ? hold.reduce((s, h) => s + w(h) * h.f2, 0) / W : hold.reduce((s, h) => s + h.f2, 0) / n; }
+    const mr = (g, f) => Math.pow((1 + g) * (1 - f) / (1 + p.infl), 1 / 12) - 1, N = p.years, H2 = p.two ? Math.max(0, p.pRetire - p.pAge) : 0;
     const u = m => Math.pow(1 + p.raise, Math.floor(m / 12)) / Math.pow(1 + p.infl, (m + 1) / 12);
     const pot = hold.map(h => h.a), price = hold.map(h => h.rule ? h.rule.price : 0), off = hold.map(() => false), on = [];
     const lump = new Float64Array(N * 12); p.oneoffs.forEach(o => { const m = Math.round((o.age - p.age) * 12); if (m >= 0 && m < N * 12) lump[m] += o.amt; });
@@ -325,7 +333,7 @@
       hold.forEach((h, j) => { let t = j, k = 0; while (t >= 0 && off[t] && k++ < hold.length) t = hold[t].to; if (t >= 0 && !off[t]){ add[t] += h.s; addP[t] += h.pm; } });
       going = add; onP.push(addP.reduce((s, v) => s + v, 0));
       on.push(add.reduce((s, v) => s + v, 0));
-      const rs = hold.map(h => mr(h.g)); hold.forEach((h, j) => { price[j] *= (1 + h.g) / (1 + p.infl); });
+      const rs = hold.map(h => mr(h.g, h.f)); hold.forEach((h, j) => { price[j] *= (1 + h.g) / (1 + p.infl); });
       for (let m = 12 * y; m < 12 * y + 12; m++){ if (m % 12) take(m); hold.forEach((h, j) => { pot[j] += pot[j] * rs[j] + p.X * add[j] * u(m) + (y < H2 ? addP[j] * u(m) : 0); }); }
     }
     const end = pot.reduce((s, v) => s + v, 0), start = hold.reduce((s, h) => s + h.a, 0);
@@ -363,7 +371,7 @@
   }
   function extrasCount(p){
     let n = 0;
-    if (p.fees > 0) n++; if (p.tax > 0) n++; if (p.legacy > 0) n++;
+    if (p.fees > 0 && !p.feeAuto) n++; if (p.tax > 0) n++; if (p.legacy > 0) n++;
     n += p.steps.length + p.incomes.length + p.oneoffs.length; if (p.two) n++;
     return n;
   }
@@ -381,7 +389,7 @@
     if (a >= 1e3) return s + r(a / 1e3) + 'k';
     return s + Math.round(a);
   }
-  const pct = v => (Math.round(v * 1000) / 10) + '%';
+  const pct = v => (Math.round(v * 1000) / 10) + '%', pct2 = v => (Math.round(v * 10000) / 100) + '%';
   function dur(m){
     const y = Math.floor(m / 12), mo = m % 12;
     const parts = [];
@@ -403,7 +411,7 @@
     const len = forever ? Math.max(accLen, H + FH) : Math.max(accLen, (MAX_AGE + 1 - p.age) * 12, H + 12);
     const iEnd = Math.min(len, Math.max(H, (MAX_AGE - p.age) * 12));
     const rA = Math.pow((1 + p.growth) * (1 - p.fees) / (1 + p.infl), 1 / 12) - 1;
-    const rB = Math.pow((1 + p.growthR) * (1 - p.fees) / (1 + p.infl), 1 / 12) - 1;
+    const rB = Math.pow((1 + p.growthR) * (1 - p.feesR) / (1 + p.infl), 1 / 12) - 1;
     const rate = new Float64Array(len), u = new Float64Array(len), cP = new Float64Array(len), one = new Float64Array(len);
     const inc = new Float64Array(len), spendA = new Float64Array(len), wd = new Float64Array(len), net = new Float64Array(len);
     for (let m = 0; m < len; m++){
@@ -760,9 +768,9 @@
     const q = R.q, H = q.H, end = H + R.nL;
     $('rStopHead').textContent = R.N === 0 ? t('stopNow') : t('stopAt', {a: p.age + R.N});
     $('rl0').textContent = t('potAt', {a: p.retire});
-    $('rrFee').hidden = !(p.fees > 0); $('rrInc').hidden = !(p.incomes.length > 0); $('rrTax').hidden = !(p.tax > 0);
+    $('rrFee').hidden = !(p.feesR > 0); $('rrInc').hidden = !(p.incomes.length > 0); $('rrTax').hidden = !(p.tax > 0);
     [{res: R.keep, k: 'k'}, {res: R.stopRes, k: 's'}].forEach(c => {
-      const P = c.res.pot[H], tot = c.res.gr[H], div = P * p.yld / 12, val = tot - div, fee = P * p.fees / 12;
+      const P = c.res.pot[H], tot = c.res.gr[H], div = P * p.yld / 12, val = tot - div, fee = P * p.feesR / 12;
       const set = (i, v) => $('r' + c.k + i).textContent = v;
       set(0, mon(p, P, H)); set(1, mon(p, div, H)); set(2, mon(p, val, H)); set(3, fee > 0.5 ? '−' + mon(p, fee, H) : '0');
       set(4, mon(p, tot, H)); set(5, mon(p, q.inc[H], H)); set(6, mon(p, q.wd[H], H)); set(7, mon(p, q.wd[H] - q.net[H], H));
@@ -770,7 +778,7 @@
     });
     const P = R.keep.pot[H], tot = R.keep.gr[H], div = P * p.yld / 12, val = tot - div;
     // the verdict comes first, then how it's worked out
-    const how = [t(val >= 0 ? 'r.l1pos' : 'r.l1neg', {r: p.retire, P: mon(p, P, H), g: pct(p.growthR), div: mon(p, div, H), val: mon(p, Math.abs(val), H), fees: p.fees > 0 ? t('r.fees') : ''}),
+    const how = [t(val >= 0 ? 'r.l1pos' : 'r.l1neg', {r: p.retire, P: mon(p, P, H), g: pct(p.growthR), div: mon(p, div, H), val: mon(p, Math.abs(val), H), fees: p.feesR > 0 ? t('r.fees') : ''}),
       t('r.total', {t: mon(p, tot, H)})];
     let parts;
     if (!hasRetirementGoal(p)) parts = how.concat(t('r.noGoal'));
@@ -2082,13 +2090,18 @@
     return '';
   }
   const yearsTxt = y => { const h = Math.round(y * 2) / 2, w = Math.floor(h); return h < 0.5 ? t('yr.less') : t(h % 1 ? (w ? 'yr.half' : 'yr.halfOnly') : (w === 1 ? 'yr.one' : 'yr.n'), {n: w}); };
+  // what's counted for fees, and that tax is theirs to add
+  function feeNote(p){
+    const f = p.stopped ? p.feesR : p.fees, raw = trial.place ? trial.place.raw : readRaw();
+    return join([!p.feeAuto ? (p.fees > 0 ? t('as.feeT', {f: pct2(p.fees)}) : '') : f > 0 ? t('as.fee', {f: pct2(f)}) : raw.place || p.parts ? '' : t('as.feeOwn'), p.tax > 0 ? t('as.taxT', {x: pct2(p.tax)}) : t('as.tax')]);
+  }
   function paintAnswer(){
     const el = $('answer'), p = tr ? tr.p : state.p, st = tr ? tr.st : st0, W = $('ways');
     const n = tr && tr.level ? tr.level.n : (sum0 ? sum0.n : null);
     W.hidden = true;
     if (state.p.noRetire && !tr){ el.innerHTML = '<h2 class="ansh">' + esc(t('fut.never.h')) + '</h2><p>' + esc(t('never.note')) + '</p><button type="button" class="bigbtn" data-ed="retire">' + esc(t('never.b')) + '</button>'; return; }
     if (!st){ el.innerHTML = '<h2 class="ansh">' + esc(t('ans.none.h')) + '</h2><p>' + esc(t('ans.none')) + '</p><button type="button" class="bigbtn" data-ed="spend">' + esc(t('ans.none.b')) + '</button>'; return; }
-    const sure = '<p class="sm">' + (p.stopped ? esc(t('as.grow1', {a: pct(p.growthR)})) : p.parts ? esc(t('as.split', {b: pct(p.growthR)})) : esc(t(p.growth === p.growthR ? 'as.grow1' : (place((trial.place ? trial.place.raw : readRaw()).place) ? 'as.growC' : 'as.grow'), {a: pct(p.growth), b: pct(p.growthR)}))) + ' <button type="button" class="linkbtn" data-ed="place">' + esc(t('change')) + '</button>' + (p.fees > 0 || /^(bank|deposit)$/.test(readRaw().place) ? '' : ' ' + esc(t('as.fee'))) + '</p>' + placeWarn(p) +
+    const sure = '<p class="sm">' + (p.stopped ? esc(t('as.grow1', {a: pct(p.growthR)})) : p.parts ? esc(t('as.split', {b: pct(p.growthR)})) : esc(t(p.growth === p.growthR ? 'as.grow1' : (place((trial.place ? trial.place.raw : readRaw()).place) ? 'as.growC' : 'as.grow'), {a: pct(p.growth), b: pct(p.growthR)}))) + ' <button type="button" class="linkbtn" data-ed="place">' + esc(t('change')) + '</button>' + '</p><p class="sm">' + esc(feeNote(p)) + ' <button type="button" class="linkbtn" data-fold="fGrow">' + esc(t('as.addTax')) + '</button></p>' + placeWarn(p) + (tr && trial.place && trial.place.raw.place === 'btc' && readRaw().place !== 'btc' ? luck(st, st0.chance).replace('<p>', '<p class="flag">') : '') +
       '<button type="button" class="row1" data-pane="pSure"><span>' + esc(t('sure.h')) + '</span><small>›</small></button>';
     // the test expects each month to pay for itself until you stop work
     const gapNote = sum0 && sum0.under > 0 && !p.stopped ? '<p class="flag">' + esc(t('fl.gap', {x: money(sum0.under), r: p.retire})) + '</p>' : '';
@@ -2433,7 +2446,7 @@
     box.innerHTML = '<p class="note">' + esc(t('sp.s')) + '</p>' + sp.map((h, i) => {
       const r = h.rule || {k: ''}, nm = x => x.p === 'own' ? t('pl.own') : t('pl.' + x.p);
       return '<div class="spart"><div class="sphead"><span class="box"><select data-sp="' + i + '" data-k="p" aria-label="' + esc(t('sp.where')) + '">' + opts(h.p) + '</select></span>' + (sp.length > 1 ? '<button type="button" class="xbtn" data-sprm="' + i + '" aria-label="' + esc(t('x.rm')) + '">✕</button>' : '') + '</div>' +
-        '<div class="mini2">' + inp(i, 'a', h.a, t('sp.a')) + inp(i, 'm', h.m, t('sp.m')) + '</div>' + '<div class="mini2">' + inp(i, 'g', rateOf(h).g, t('sp.g'), '%') + (h.p === 'own' ? inp(i, 'v', h.v, t('sp.v'), '%') : '<p class="sm spg">' + esc(t(h.p === 'btc' ? 'sp.g.btc' : 'sp.g.s')) + '</p>') + '</div>' +
+        '<div class="mini2">' + inp(i, 'a', h.a, t('sp.a')) + inp(i, 'm', h.m, t('sp.m')) + '</div>' + '<div class="mini2">' + inp(i, 'g', rateOf(h).g, t('sp.g'), '%') + (h.p === 'own' ? inp(i, 'v', h.v, t('sp.v'), '%') : '<p class="sm spg">' + esc(h.p === 'btc' ? t('sp.g.btc') : rateOf(h).f > 0 ? t('sp.g.f', {f: rateOf(h).f + '%'}) : t('sp.g.s')) + '</p>') + '</div>' +
         '<label class="mini"><span>' + esc(t('sp.r')) + '</span><span class="box"><select data-sp="' + i + '" data-k="rk"><option value="">' + esc(t('sp.r.none')) + '</option>' + ['age', 'amt', 'unit'].map(k => '<option value="' + k + '"' + (r.k === k ? ' selected' : '') + '>' + esc(t('sp.r.' + k)) + '</option>').join('') + '</select></span></label>' +
         (r.k ? '<div class="mini2">' + inp(i, 'rv', r.v, t('sp.r.' + r.k + '.l')) + (r.k === 'unit' ? inp(i, 'rp', r.price, t('sp.price')) : '') + '</div><label class="mini"><span>' + esc(t('sp.then')) + '</span><span class="box"><select data-sp="' + i + '" data-k="to"><option value="">' + esc(t('sp.spend')) + '</option>' + sp.map((x, j) => j === i ? '' : '<option value="' + j + '"' + (h.to !== undefined && h.to !== '' && +h.to === j ? ' selected' : '') + '>' + esc(t('sp.to', {n: nm(x)})) + '</option>').join('') + '</select></span></label>' : '') + '</div>';
     }).join('') + (sp.length < 10 ? '<button type="button" class="addbtn" id="spAdd">' + esc(t('sp.add')) + '</button>' : '') + '<p class="sptot" id="spTot"></p>' + (spDone ? '' : '<div class="btns"><button type="button" class="bigbtn" id="spSave">' + esc(t('sp.see')) + '</button></div>') + '<p class="sm">' + esc(t('sp.how')) + '</p>';
@@ -2473,7 +2486,7 @@
     const draw = () => {
       const low = weak(), lo = p0.retire, hi = low ? Math.min(105, Math.max(lo + 10, ...rows.map(r => r.st ? Math.min(r.st.good, 105) + 1 : 0))) : 105, at = a => clamp((Math.min(a, hi) - lo) / (hi - lo), 0, 1) * 100;
       if (open.id !== 'cmp') return;
-      $('cmBox').innerHTML = rows.map(r => '<div class="cmr"><p><b>' + esc(r.name) + '</b><span>' + (r.st ? esc(low ? t('cm.mid', {a: ageOut(r.st.mid) && r.st.mid < 100 ? ageOut(r.st.mid) : t('cm.past')}) : t('cm.c', {c: pc(r.st.chance)})) : esc(t('busy'))) + '</span></p>' + (r.st ? '<div class="cmb"><b style="left:' + at(r.st.bad) + '%;right:' + (100 - at(r.st.good)) + '%"></b><i style="left:' + clamp(at(r.st.mid), 2, 98) + '%"></i></div><small>' + esc(t('cm.t', {a: ageOut(r.st.bad) && r.st.bad < 100 ? ageOut(r.st.bad) : t('cm.past'), b: r.st.good < 100 ? ageOut(r.st.good) : t('cm.past')})) + '</small>' + ((r.id || cur) === 'btc' && rows.every(x => x.st) ? bothSides(r.st, rows.filter(x => (x.id || cur) !== 'btc').map(x => x.st), p0) : '') : '<div class="cmb"></div>') + '</div>').join('') +
+      $('cmBox').innerHTML = rows.map(r => '<div class="cmr"><p><b>' + esc(r.name) + '</b><span>' + (r.st ? esc(low ? t('cm.mid', {a: ageOut(r.st.mid) && r.st.mid < 100 ? ageOut(r.st.mid) : t('cm.past')}) : t('cm.c', {c: pc(r.st.chance)})) : esc(t('busy'))) + '</span></p>' + (r.st ? '<div class="cmb"><b style="left:' + at(r.st.bad) + '%;right:' + (100 - at(r.st.good)) + '%"></b><i style="left:' + clamp(at(r.st.mid), 2, 98) + '%"></i></div><small>' + esc(t('cm.t', {a: ageOut(r.st.bad) && r.st.bad < 100 ? ageOut(r.st.bad) : t('cm.past'), b: r.st.good < 100 ? ageOut(r.st.good) : t('cm.past')})) + '</small>' + ((r.id || cur) === 'btc' && rows.every(x => x.st) ? bothSides(r.st, rows.filter(x => (x.id || cur) !== 'btc').map(x => x.st), p0, r.id ? rows[0].st : null) : '') : '<div class="cmb"></div>') + '</div>').join('') +
         '<div class="cms"><span>' + lo + '</span><span>' + Math.round((lo + Math.min(hi, 100)) / 2) + '</span><span>' + (hi > 100 ? '100+' : Math.round(hi)) + '</span></div>';
     };
     rows[0].st = st0; draw();
@@ -2482,12 +2495,15 @@
     setTimeout(() => step(1), 40);
   }
   // Bitcoin, honestly: why people hope for it and what it usually does, from this person's own plan. Never a lecture.
-  function bothSides(st, others, p){
-    const cap = a => Math.min(a, 100), far = a => a < 100 ? t('bs2.to', {a: Math.floor(a)}) : t('bs2.past'), mids = others.map(x => cap(x.mid)).sort((a, b) => a - b), typical = mids[Math.floor(mids.length / 2)], best = Math.max(...others.map(x => x.good)), chances = others.map(x => x.chance).sort((a, b) => a - b)[Math.floor(others.length / 2)];
-    const up = join([t('bs2.up', {g: far(st.good)}), cap(st.good) >= cap(best) + 1 ? t('bs2.best') : '']);
-    const usual = join([t('bs2.mid', {m: far(st.mid)}), cap(st.mid) < typical - 2 ? t('bs2.less') : cap(st.mid) >= 100 && typical >= 100 && st.chance < chances - 0.05 ? t('bs2.lessC') : (cap(st.mid) <= typical + 2 ? t('bs2.same') : ''), st.bad - p.retire < 0.75 ? t('bs2.gone') : t('bs2.bad', {b: far(st.bad)}), t('bs2.fail', {c: pc(1 - st.chance)})]);
-    return '<div class="sides"><p><b>' + esc(t('bs2.h1')) + '</b> ' + esc(up) + '</p><p><b>' + esc(t('bs2.h2')) + '</b> ' + esc(usual) + '</p>' + (sum0 && sum0.dear ? '<p>' + esc(t('bs2.debt', {r: pct(sum0.dear / 100)})) + '</p>' : '') + (weak() ? '<p>' + esc(t(p.stopped ? 'bs2.sureS' : 'bs2.sure')) + '</p>' : '') + '</div>';
+  // own: the plan as it is now, when it isn't in Bitcoin already
+  function bothSides(st, others, p, own){
+    const cap = a => Math.min(a, 100), far = a => a < 100 ? t('bs2.to', {a: Math.floor(a)}) : t('bs2.past'), mid = f => others.map(f).sort((a, b) => a - b)[Math.floor(others.length / 2)], typical = mid(x => cap(x.mid)), chances = mid(x => x.chance);
+    const usual = join([t('bs2.mid', {m: far(st.mid)}), cap(st.mid) < typical - 2 ? t('bs2.less') : st.chance < chances - 0.05 ? t('bs2.lessC') : cap(st.mid) <= typical + 2 ? t('bs2.same') : '',
+      st.bad - p.retire < 0.75 ? t('bs2.gone') : t('bs2.bad', {b: far(st.bad)}), t('bs2.fail', {c: pc(1 - st.chance)}), own && own.chance > st.chance + 0.02 ? t('bs2.own', {a: pc(own.chance), b: pc(st.chance)}) : '']);
+    return '<div class="sides"><p><b>' + esc(t('bs2.h1')) + '</b> ' + esc(t('bs2.up', {g: far(st.good)})) + '</p><p><b>' + esc(t('bs2.h2')) + '</b> ' + esc(usual) + '</p>' + luck(st, own ? own.chance : chances) + (sum0 && sum0.dear ? '<p>' + esc(t('bs2.debt', {r: pct(sum0.dear / 100)})) + '</p>' : '') + (weak() ? '<p>' + esc(t(p.stopped ? 'bs2.sureS' : 'bs2.sure')) + '</p>' : '') + '</div>';
   }
+  // when Bitcoin's chance comes out higher, it's the swings: a few futures win big. Say so beside the number.
+  const luck = (st, other) => st.chance > other + 0.01 ? '<p>' + esc(join([t('bs2.luck'), st.chance < 0.5 ? t('bs2.luck2') : '', t('bs2.lose')])) + '</p>' : '';
   function pickCompare(){
     const full = cmp.length >= 6;
     openSheet('cmpick', t('cm.pick'), '<p class="note">' + esc(t('cm.pick.s', {n: cmp.length})) + '</p>' + PLACES.all.map(x => '<button type="button" class="prow' + (cmp.includes(x.id) ? ' on' : '') + '" data-cm="' + x.id + '" aria-pressed="' + cmp.includes(x.id) + '"' + (full && !cmp.includes(x.id) ? ' disabled' : '') + '><span class="pi" aria-hidden="true">' + x.icon + '</span><span class="pt"><b>' + esc(t('pl.' + x.id)) + '</b></span></button>').join('') + '<div class="btns"><button type="button" class="bigbtn" data-pane="compare">' + esc(t('cm.show')) + '</button></div>', {again: pickCompare});
@@ -2578,6 +2594,7 @@
     S('fSteps', p.steps.length ? String(p.steps.length) : t('none')); S('fTwo', t(p.two ? 'on' : 'off'));
     S('fMonth', st(['Left', 'Rate', 'Cash'])); S('fDebt', (g0('sDebtPay') || g0('sDebt')) ? st(['Debt', 'Other', 'Exp']) : t('none'));
     S('fLife', st(['Job', 'House', 'HomePay', 'Car', 'CarPay', 'CarNeed', 'Deps', 'Kids', 'School', 'KidCost', 'Big', 'BigPay', 'Will'])); S('fIns', st(['Health', 'Life', 'HomeIns', 'CarIns', 'Income', 'Critical', 'Accident']));
+    $('fees').placeholder = p.feeAuto && Math.max(p.fees, p.feesR) > 0 ? String(Math.round((p.stopped ? p.feesR : p.fees) * 10000) / 100) : t('none');
     ['growth', 'vol1'].forEach(k => { $(k).closest('.field').hidden = !!p.parts; }); S('fGrow', t(p.parts ? 'ds.growN' : p.growth === p.growthR ? 'ds.grow1' : 'ds.grow', {a: pct(p.growth), b: pct(p.growthR), c: pct(p.infl)})); S('fSet', '');
     document.querySelectorAll('.placenow').forEach(el => { el.textContent = placeName(raw); });
     const p2 = place(raw.place2); document.querySelectorAll('.placenow2').forEach(el => { el.textContent = p2 ? t('pl.' + p2.id) : t('pl.after.now', {g: pct(p.growthR)}); });
