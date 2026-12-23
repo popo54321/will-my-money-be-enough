@@ -120,6 +120,8 @@
     return o;
   }
   function writeRaw(raw){
+    // plans saved when Bitcoin's starting growth was 0 move to today's; a rate someone typed clears the place, so it's never touched
+    if (raw && raw.place === 'btc' && +raw.growth === 0) raw = Object.assign({}, raw, {growth: String(PLACES.by('btc').g)});
     const nInc = rowCount(raw, 'in'), nOne = rowCount(raw, 'on');
     buildRows(nInc, nOne);
     applyStatic();
@@ -258,7 +260,7 @@
     r = r.filter(x => x && (PLACES.by(x.p) || x.p === 'own'));
     return r.length ? r : null;
   }
-  const rateOf = h => h.p === 'own' ? {g: +h.g || 0, v: +h.v || 0, g2: Math.min(+h.g || 0, 5), v2: Math.min(+h.v || 0, 11)} : PLACES.by(h.p);
+  const rateOf = h => h.p === 'own' ? {g: +h.g || 0, v: +h.v || 0, g2: Math.min(+h.g || 0, 5), v2: Math.min(+h.v || 0, 11)} : (h.g === undefined || h.g === '' ? PLACES.by(h.p) : Object.assign({}, PLACES.by(h.p), {g: +h.g}));
   // Turns the split into what the market test needs, and into one steady growth rate that ends at the same pot, for the steady-growth sums.
   // The totals always come from “saved” and “added a month”; the split says how they're shared out.
   function settle(p){
@@ -517,43 +519,50 @@
   /* ---------- the next step up on Your future ---------- */
   // The next level up: retiring later or spending less (the same search as the levels list, so the two always agree).
   function nextStep(p, L, fs){
-    const LV = LEVELS.fut, i = LV.indexOf(fs);
+    const LV = futLevels(p), i = LV.indexOf(fs);
     if (i <= 0) return null;
-    const w = waysTo(p, L, i - 1);
+    const w = waysTo(p, L, LV[i - 1]);
     return {target: LV[i - 1], age: w.a, spend: w.y};
   }
 
   /* ---------- what it takes to reach any Your future level ---------- */
-  // Does this plan reach at least level ti of LEVELS.fut (0 = top)? A lighter check than compute(), with a smaller market test.
-  function levelAtLeast(pp, L, ti){
-    const q = makeModel(pp, false), nL = (L - pp.retire) * 12;
-    if (nL <= 0 || !ok(q, run(q, {stop: q.H}), nL)) return false;
-    if (ti >= 3) return true;
-    if (ti < 2 && !ok(q, run(q, {stop: q.H, shockAt: q.H, shock: pp.fall}), nL)) return false;
-    const c = market(pp).run(pp.X).chance;
-    if (ti === 2) return c >= 0.75;
-    return c >= 0.99 && (ti === 1 || godTest(pp).ok);
+  // The ages your money has to reach after you stop work. Lasting to 100 and never running out is the goal; the ages before it are steps.
+  const AGES = [70, 80, 90, 100], stepsOf = p => AGES.filter(a => a > Math.max(p.retire, p.age));
+  const ageOfState = st => +st.slice(1);
+  // where a plan stands: the furthest step it's likely to reach
+  function futState(p, st, god){
+    const last = stepsOf(p).filter(a => st.n[a] / window.MMA.sim.PATHS >= PASS).pop();
+    if (last !== 100) return last ? 'a' + last : 'a0';
+    return god ? 'dyn' : (st.n.never / window.MMA.sim.PATHS >= PASS ? 'ever' : 'a100');
   }
-  // Three ways to reach level ti, each on its own with everything else unchanged:
-  // invest more each month, retire later (up to 15 years), or spend less in retirement (never below half).
-  function waysTo(p, L, ti){
-    const reach = pp => levelAtLeast(pp, L, ti);
+  const nextAge = p => st0 ? stepsOf(p).find(a => st0.n[a] / window.MMA.sim.PATHS < PASS) || null : null;
+  // the four steps of the adventurer's ladder, as ages: the first step, the second, and 100
+  const ageOfRl = (p, r) => { const A = stepsOf(p); return r === 4 ? 100 : (A[r - 2] || 100); };
+  const rlOf = (p, state) => state === 'dyn' || state === 'ever' || state === 'a100' ? 4 : (state === 'a0' ? 1 : (ageOfState(state) >= ageOfRl(p, 3) ? 3 : 2));
+  const rlName = (p, r) => r === 1 ? t('lr.1', {a: ageOfRl(p, 2)}) : t('lr.to', {a: ageOfRl(p, r)});
+  // is a changed plan likely to reach a step? few: a quicker look with some of the futures, for searching
+  function reaches(pp, state, few){
+    if (state === 'a0') return true;
+    const S = market(pp);
+    if (state === 'ever' || state === 'dyn') return S.run(pp.X).n.never / window.MMA.sim.PATHS >= PASS && (state === 'ever' || godTest(pp).ok);
+    const a = ageOfState(state);
+    return a > pp.retire && S.share(pp.X, few ? 2500 : window.MMA.sim.PATHS, a) >= PASS;
+  }
+  // Three ways to reach a step, each on its own with everything else unchanged:
+  // add more each month, stop work later (up to 15 years), or spend less later (never below half).
+  function waysTo(p, L, state){
+    const byAge = state !== 'ever' && state !== 'dyn', reach = (pp, few) => reaches(pp, state, few);
     let x = null;
-    {
-      // the market test gives the amount for a chance straight away; the steady-growth checks may need more
-      const c = ti >= 3 ? 0 : market(p).amount(ti === 2 ? 0.75 : 0.99);
-      if (c !== null){
-        const at = X => reach(vary(p, {X}));
-        let lo = Math.max(p.X, c) , hi = lo;
-        if (!at(hi)){ hi = Math.max(1000, hi * 1.1); while (!at(hi) && hi < 1e8){ lo = hi; hi *= 1.5; } }
-        if (hi < 1e8){
-          for (let k = 0; k < 9 && hi - lo > Math.max(10, hi * 0.005); k++){ const mid = (lo + hi) / 2; if (at(mid)) hi = mid; else lo = mid; }
-          x = Math.ceil(hi / 10) * 10;
-        }
-      }
+    if (byAge) x = market(p).amount(PASS, ageOfState(state));
+    else {
+      const at = X => reach(vary(p, {X}));
+      let lo = Math.max(p.X, market(p).amount(PASS) || 0), hi = Math.max(1000, lo * 1.3);
+      while (!at(hi) && hi < 1e8){ lo = hi; hi *= 1.7; }
+      if (hi < 1e8){ for (let k = 0; k < 8 && hi - lo > Math.max(10, hi * 0.01); k++){ const mid = (lo + hi) / 2; if (at(mid)) hi = mid; else lo = mid; } x = Math.ceil(hi / 10) * 10; }
     }
+    if (x !== null && x <= p.X) x = null;
     let a = null;
-    const maxRa = Math.min(p.retire + 15, L - 1), atAge = ra => reach(vary(p, {retire: ra}));
+    const maxRa = Math.min(p.retire + 15, (byAge ? ageOfState(state) : L) - 1), atAge = ra => reach(vary(p, {retire: ra}));
     if (maxRa > p.retire && atAge(maxRa)){
       let lo = p.retire, hi = maxRa;
       while (hi - lo > 1){ const mid = (lo + hi) >> 1; if (atAge(mid)) hi = mid; else lo = mid; }
@@ -563,7 +572,8 @@
     const scaled = f => vary(p, {spend: p.spend * f, steps: p.steps.map(st => ({age: st.age, amt: st.amt * f}))});
     if (p.spend > 0 && reach(scaled(0.5))){
       let lo = 0.5, hi = 1;
-      for (let k = 0; k < 8; k++){ const mid = (lo + hi) / 2; if (reach(scaled(mid))) lo = mid; else hi = mid; }
+      for (let k = 0; k < 8; k++){ const mid = (lo + hi) / 2; if (reach(scaled(mid), true)) lo = mid; else hi = mid; }
+      for (let k = 0; k < 6 && lo > 0.5 && !reach(scaled(lo)); k++) lo = Math.max(0.5, lo - 0.01);
       const v = Math.floor(p.spend * lo / 10) * 10;
       if (v > 0 && v < p.spend) y = v;
     }
@@ -586,14 +596,14 @@
   }
   function startHow(){
     if (!how || how.running || !$('lvFuture').closest('details').open) return;
-    const LV = LEVELS.fut, todo = LV.slice(0, LV.indexOf(how.fs)).reverse().filter(st => !how.done[st]);
+    const LV = futLevels(how.p), todo = LV.slice(0, LV.indexOf(how.fs)).reverse().filter(st => !how.done[st]);
     if (!todo.length){ fillHow(); return; }
     const mine = how;
     mine.running = true; fillHow();
     const step = () => {
       if (how !== mine) return;
       const st = todo.shift();
-      mine.done[st] = waysTo(mine.p, mine.L, LV.indexOf(st));
+      mine.done[st] = waysTo(mine.p, mine.L, st);
       fillHow();
       if (todo.length) setTimeout(step, 0); else mine.running = false;
     };
@@ -1007,15 +1017,14 @@
     // never retiring isn't a retirement plan yet: no step on that ladder, and Level 0
     if (p.noRetire) rl = 0;
     else if (c.goal){
-      if (!c.steadyOk) rl = 1;
-      else if (lastChance !== null) rl = lastChance < PASS ? 2 : ((lastChance >= 0.99 && ok(q, R.shock, nL)) ? 4 : 3);
+      if (lastMC) rl = rlOf(p, futState(p, lastMC));
     }
     if (c.I !== null && c.S !== null) hl = healthStep(c.gap, ITEMS);
     // no adventurer until every question is answered
     let n = null;
     if (hl && !c.missing.length) n = p.noRetire ? LABOUR : (rl ? rankOf(rl, hl) : null);
     if (n === EMPEROR && c.perfect && R.god && R.god.ok) n = GOD;
-    $('rpgRetName').textContent = p.noRetire ? t('lr.never') : (rl ? t('lr.' + rl) : '–');
+    $('rpgRetName').textContent = p.noRetire ? t('lr.never') : (rl ? rlName(p, rl) : '–');
     $('rpgRetSteps').innerHTML = steps(rl || 0, 4);
     $('rpgHealthName').textContent = hl ? t('lh.' + hl) : '–';
     $('rpgHealthSteps').innerHTML = steps(hl || 0, HL);
@@ -1067,13 +1076,11 @@
         else {
           const to = RANKS[rankOf(rl + 1, hl)];
           let text;
-          const want = rl === 1 ? R.payL : (lastQuest && lastQuest.res.X) || 0, far = p.stopped || want === null || (c.left !== null && want - p.X > Math.max(0, c.left));
-          if (far && (rl === 1 || want)) text = t(p.stopped ? 'quest.retS' : (p.retire - p.age >= 10 ? 'quest.far' : 'quest.farS'));
-          else if (rl === 1) text = R.payL === null ? t('quest.ret1.imp', {L}) : join([t('quest.ret1', {x: money(R.payL), now: money(p.X), L}), overPay(p, R.payL)]);
-          else if (lastQuest === undefined) text = t('busy');
-          else if (!lastQuest || lastQuest.res.impossible) text = t('quest.retImp');
-          else if (lastQuest.res.ok || lastQuest.res.X <= p.X) text = t('quest.retClose');
-          else text = join([t(rl === 2 ? 'quest.ret2' : 'quest.ret3', {x: money(lastQuest.res.X), now: money(p.X)}), overPay(p, lastQuest.res.X, rl === 3)]);
+          const x = lastQuest ? lastQuest.X : null, far = p.stopped || x === null || (c.left !== null && x - p.X > Math.max(0, c.left));
+          if (!lastQuest) text = t('busy');
+          else if (far) text = t(p.stopped ? 'quest.retS' : (p.retire - p.age >= 10 ? 'quest.far' : 'quest.farS'), {a: lastQuest.a});
+          else if (x <= p.X) text = t('quest.retClose');
+          else text = join([t('quest.ret1', {x: money(x), now: money(p.X), a: lastQuest.a}), overPay(p, x)]);
           quests.push({label: t('quest.ret'), to, text, go: 'ways'});
         }
         // health quest
@@ -1109,11 +1116,10 @@
   }
   // tap any adventurer in the grid to read about it, and see what it would take to become it, up or down
   let rankSel = null, rkCtx = null, rkCache = null;
-  const FUT_OF_RL = [null, 'bad', 'ok', 'good', 'gold'];
+  const futOfRl = (p, r) => r === 1 ? 'a0' : 'a' + ageOfRl(p, r);
   // Retirement ladder down to step r: the smallest single change that loses step r+1 (invest less, retire earlier, spend more)
   function waysDown(p, L, r){
-    const tiUp = LEVELS.fut.indexOf(FUT_OF_RL[r + 1]), tiHere = LEVELS.fut.indexOf(FUT_OF_RL[r]);
-    const above = pp => levelAtLeast(pp, L, tiUp), here = pp => r === 1 || levelAtLeast(pp, L, tiHere);
+    const above = pp => reaches(pp, futOfRl(p, r + 1)), here = pp => r === 1 || reaches(pp, futOfRl(p, r));
     let x = null, a = null, y = null;
     const withX = X => vary(p, {X});
     if (!above(withX(0))){
@@ -1165,7 +1171,7 @@
         const mine = rkCache;
         setTimeout(() => {
           if (rkCache !== mine) return;
-          mine.done[key] = god ? waysTo(c.p, c.L, 0) : (r > c.rl ? waysTo(c.p, c.L, LEVELS.fut.indexOf(FUT_OF_RL[r])) : waysDown(c.p, c.L, r));
+          mine.done[key] = god ? waysTo(c.p, c.L, 'dyn') : (r > c.rl ? waysTo(c.p, c.L, futOfRl(c.p, r)) : waysDown(c.p, c.L, r));
           mine.busy = false;
           renderRankInfo();
         }, 30);
@@ -1181,7 +1187,7 @@
     if (n === LABOUR) return '<p>' + esc(t('rk.howLabour')) + '</p>';
     if (c.n === LABOUR) return '<p>' + esc(t('rk.howUntick')) + '</p>';
     const god = n === GOD, rk = RANKS[n];
-    const retLine = t('rk.line', {label: t('adv.ret'), lvl: god ? t('fut.dyn.h') : t('lr.' + rk.r), text: retPath(n)});
+    const retLine = t('rk.line', {label: t('adv.ret'), lvl: god ? t('fut.dyn.h') : rlName(c.p, rk.r), text: retPath(n)});
     const hl = god ? (ITEMS.every(i => i.st === 'good' || i.st === 'na') ? t('rk.same') : t('rk.hAll', {n: ITEMS.filter(i => i.st === 'ok' || i.st === 'bad').length}))
       : healthPath(rk.h);
     const hLine = t('rk.line', {label: t('adv.health'), lvl: god ? t('today.gold.h') : t('lh.' + rk.h), text: hl});
@@ -1194,7 +1200,7 @@
     box.hidden = false;
     box.innerHTML = '<div class="ri" style="background:' + tierBg(rankSel) + '">' + ICONS[rk.k] + '</div><div><p class="rl">' + esc(t('lvl', {n: rankSel})) + '</p><p class="rpgname">' + esc(t('rk.' + rk.k)) +
       '</p><p class="rpgdesc">' + esc(t('rk.' + rk.k + '.d')) + '</p><p class="note" style="margin:6px 0 0">' +
-      esc(rankSel === GOD ? t('adv.comboGod') : rankSel === LABOUR ? t('adv.comboLabour') : t('adv.combo', {r: t('lr.' + rk.r), h: t('lh.' + rk.h)})) + '</p>' +
+      esc(rankSel === GOD ? t('adv.comboGod') : rankSel === LABOUR ? t('adv.comboLabour') : t('adv.combo', {r: rlName(rkCtx ? rkCtx.p : state.p, rk.r), h: t('lh.' + rk.h)})) + '</p>' +
       '<div class="rkhow privrow"><p class="rkhowh">' + esc(t('rk.howH')) + '</p>' + rankPath(rankSel) + '</div></div>';
   }
 
@@ -1341,18 +1347,21 @@
   /* ---------- summary page ---------- */
   let lastChance = null, lastMC = null, nextHelp = null;
   const ST_COL = {dyn: 'var(--dyn)', gold: 'var(--gold)', good: 'var(--keep-soft)', ok: 'var(--s1)', bad: 'var(--s2)',
+    ever: 'var(--gold)', a100: 'var(--keep-soft)', a90: 'var(--keep-soft)', a80: 'var(--s1)', a70: 'var(--s1)', a0: 'var(--s1)',
     h7: 'var(--keep-soft)', h6: 'var(--s1)', h5: 'var(--s1)', h4: 'var(--s2)', h3: 'var(--s2)', h2: 'var(--s2)', h1: 'var(--s2)'};
   // "See all levels" under each At a glance card: every level, best first, with where you are and how far from the top
-  // Your future has one more level at the top: the God Emperor's money test
+  // Your future climbs by age: 70, 80, 90, 100, never runs out, and the God Emperor's money test at the top
   // Your money today uses the same seven steps as the adventurer's money-today ladder
-  const LEVELS = {fut: ['dyn', 'gold', 'good', 'ok', 'bad'], today: ['h7', 'h6', 'h5', 'h4', 'h3', 'h2', 'h1']};
+  const LEVELS = {fut: ['dyn', 'ever', 'a100', 'a90', 'a80', 'a70', 'a0'], today: ['h7', 'h6', 'h5', 'h4', 'h3', 'h2', 'h1']};
+  // steps before you stop work don't count for you
+  const futLevels = p => LEVELS.fut.filter(x => !/^a[1-9]/.test(x) || stepsOf(p).includes(ageOfState(x)));
   // how: optional {level: text} for the levels above yours (the what-it-takes lines)
   function renderLevels(id, head, desc, cur, vars, howFor){
-    const LV = LEVELS[head], pos = LV.indexOf(cur);
+    const ALL = LEVELS[head], LV = head === 'fut' && state ? futLevels(state.p) : ALL, pos = LV.indexOf(cur);
     $(id).innerHTML = LV.map((st, i) => '<li' + (st === cur ? ' class="here"' : '') + '><span class="lvdot" style="background:' + ST_COL[st] + '"></span><div><p class="lvname">' +
-      esc(t(head === 'today' ? 'lh.' + st.slice(1) : head + '.' + st + '.h')) + (st === cur ? '<span class="lvhere">' + esc(t('lv.here')) + '</span>' : '') + '</p><p class="lvdesc">' + esc(t(desc + (LV.length - i), vars)) + '</p>' +
+      esc(t(head === 'today' ? 'lh.' + st.slice(1) : head + '.' + st + '.h')) + (st === cur ? '<span class="lvhere">' + esc(t('lv.here')) + '</span>' : '') + '</p><p class="lvdesc">' + esc(t(desc + (ALL.length - ALL.indexOf(st)), vars)) + '</p>' +
       // a kind word under Rock solid: from here, money isn't the thing to worry about
-      (head === 'fut' && st === 'gold' ? '<p class="lvnote">' + esc(t('lv.f4.note')) + '</p>' : '') +
+      (head === 'fut' && st === 'ever' ? '<p class="lvnote">' + esc(t('lv.f4.note')) + '</p>' : '') +
       (howFor && pos > 0 && i < pos ? '<p class="lvhow privrow" data-lv="' + st + '">' + esc(howFor(st)) + '</p>' : '') + '</div></li>').join('');
     $(id + 'Foot').textContent = pos < 0 ? '' : (pos === 0 ? t('lv.top') : t(pos === 1 ? 'lv.step1' : 'lv.steps', {n: pos}));
   }
@@ -1370,6 +1379,11 @@
     stPill('pt' + key, st, w ? 'sev.' + w : ''); $('at' + key).textContent = text;
     return st;
   }
+  // the next age step and what adding each month it takes; null once 100 is likely
+  function fitFor(p, st){
+    const a = stepsOf(p).find(x => st.n[x] / window.MMA.sim.PATHS < PASS);
+    return a ? {a, X: (p === (state && state.p) && S0 ? S0 : market(p)).amount(PASS, a)} : null;
+  }
   function renderSummary(p, R){
     const raw = readRaw(), q = R.q, H = q.H, L = R.L, nL = R.nL, end = H + nL;
     const g = (k) => { const s = String(raw[k] || '').replace(/[^0-9.\-]/g, ''); if (s === '' || s === '-' || s === '.') return null; const v = parseFloat(s); return isFinite(v) ? v : null; };
@@ -1382,7 +1396,7 @@
     const X = xTotal(p), loans = (homePay || 0) + (carPay || 0);
     // say so when the loans add up to more than the total typed, instead of quietly using the bigger figure
     $('debtNote').textContent = g('sDebtPay') && loans > g('sDebtPay') ? t('s.debtPay.low', {a: money(g('sDebtPay')), b: money(loans)}) : '';
-    const today = [];
+    const today = [], nextFit = hasRetirementGoal(p) && !p.noRetire && lastMC && fitFor(p, lastMC);
     ITEMS = [];
     // rows still waiting for an answer: the God Emperor needs every one answered and healthy
     const missing = [];
@@ -1391,19 +1405,15 @@
     // ---- future ----
     const goal = hasRetirementGoal(p), steadyOk = ok(q, R.keep, nL);
     let fs, fh, ft;
-    if (p.noRetire){ fs = 'bad'; fh = t('fut.never.h'); ft = t('fut.never.t'); }
+    if (p.noRetire){ fs = 'a0'; fh = t('fut.never.h'); ft = t('fut.never.t'); }
     else if (!goal){ fs = 'na'; fh = t('fut.noGoal.h'); ft = t('fut.noGoal.t'); }
-    else if (!steadyOk){ fs = 'bad'; fh = t('fut.bad.h'); ft = goneBy(R, R.keep) ? t('fut.bad.t', {A: lastMC && isFinite(lastMC.mid) ? t('about.age', {a: Math.floor(lastMC.mid)}) : ageText(R.keep.out, p), L}) : t('fut.short.t', {L}); }
-    else if (lastChance !== null && lastChance < PASS){
-      // steady growth says it lasts, bumpy markets say often not: say so, with the age it runs out in a bad run
-      fs = 'ok'; fh = t('fut.ok.h');
-      ft = join([t('fut.ok.t', {L, c: pc(lastChance)}), lastMC && isFinite(lastMC.bad) ? t('fut.rainy', {a: Math.floor(lastMC.bad)}) : '']);
+    else if (!lastMC){ fs = 'na'; fh = t('fut.noGoal.h'); ft = ''; }
+    else {
+      fs = futState(p, lastMC, !!(R.god && R.god.ok));
+      const next = stepsOf(p).find(a => lastMC.n[a] / window.MMA.sim.PATHS < PASS), mid = isFinite(lastMC.mid) ? Math.floor(lastMC.mid) : null, c = a => pc(lastMC.n[a] / window.MMA.sim.PATHS);
+      fh = fs === 'a0' ? t('fut.a0.now', {a: next || 100}) : t('fut.' + fs + '.h');
+      ft = fs === 'dyn' ? t('fut.dyn.t') : fs === 'ever' ? t('fut.ever.t', {c: c('never')}) : next ? join([mid ? t('fut.mid', {a: mid}) : '', t('wk.next', {a: next, c: c(next)})]) : t('fut.a100.t', {c: c('never')});
     }
-    else if (lastChance !== null && lastChance >= 0.99 && ok(q, R.shock, nL)){
-      if (R.god && R.god.ok){ fs = 'dyn'; fh = t('fut.dyn.h'); ft = t('fut.dyn.t'); }
-      else { fs = 'gold'; fh = t('fut.gold.h'); ft = t('fut.gold.t', {L}); }
-    }
-    else { fs = 'good'; fh = t('fut.good.h'); ft = t('fut.good.t', {L}); }
     $('scFutureH').textContent = fh; $('scFutureT').textContent = ft;
     $('scFuture').style.setProperty('--sc', ST_COL[fs] || 'var(--line)');
     // each row says which kind of market it assumes, so "never runs out" and a low chance don't look like they disagree
@@ -1463,11 +1473,10 @@
     // ---- today vs tomorrow ----
     if (p.noRetire) setCheck('Fit', 'na', '', false);
     else if (!goal) miss('Fit', t('fut.noGoal.t'));
-    else if (R.payL === null) today.push(setCheck('Fit', 'bad', t(waits ? 'l.fit.wait' : 'l.fit.imp')));
-    else if (steadyOk && lastChance !== null && lastChance < PASS) today.push(setCheck('Fit', 'ok', t('l.fit.near')));
-    else if (steadyOk) today.push(setCheck('Fit', 'good', left !== null && left > 0 ? t('l.fit.onSpare', {l: money(left)}) : t('l.fit.on')));
+    else if (!nextFit) today.push(setCheck('Fit', 'good', left !== null && left > 0 ? t('l.fit.onSpare', {l: money(left)}) : t('l.fit.on')));
     else if (left === null) miss('Fit', t('l.fit.na'));
-    else { const e = R.payL - p.X; today.push(setCheck('Fit', left >= e ? 'good' : 'bad', t(waits ? 'l.fit.wait' : (left >= e ? 'l.fit.yes' : 'l.fit.no'), {e: money(e), l: money(Math.max(0, left))}))); }
+    else if (nextFit.X === null) today.push(setCheck('Fit', 'bad', t(waits ? 'l.fit.wait' : 'l.fit.imp', {a: nextFit.a})));
+    else { const e = Math.max(0, nextFit.X - p.X); today.push(setCheck('Fit', left >= e ? 'good' : 'bad', t(waits ? 'l.fit.wait' : (left >= e ? 'l.fit.yes' : 'l.fit.no'), {e: money(e), l: money(Math.max(0, left)), a: nextFit.a}))); }
     const house = raw.sHouse || '';
     if (p.noRetire) setCheck('Sp', 'na', '', false);
     else if (!(p.spend > 0) || S === null || S <= 0) miss('Sp', t('l.sp.na'));
@@ -1580,7 +1589,7 @@
     }
     $('scTodayH').textContent = th;
     // what it takes to reach each level above yours: Your future is worked out when its list is opened, Your money today straight away
-    const futHow = goal && !p.noRetire && LEVELS.fut.indexOf(fs) > 0;
+    const futHow = goal && !p.noRetire && futLevels(p).indexOf(fs) > 0;
     const howKey = futHow ? JSON.stringify(readRaw()) + '|' + R.L + '|' + fs : null;
     if (!futHow) how = null;
     else if (!how || how.key !== howKey) how = {key: howKey, p, L: R.L, fs, done: {}, running: false};
@@ -1601,9 +1610,9 @@
       next = t(nextHelp.age && nextHelp.spend ? 'nx.both' : (nextHelp.age ? 'nx.age' : 'nx.spend'), v);
     }
     // only worth saying when the plan isn't on track yet; from On track up, the levels are a bonus
-    else if (nextHelp && fs === 'bad') next = t('nx.hard', {lvl: t('fut.' + nextHelp.target + '.h')});
+    else if (nextHelp && nextHelp.target && fs === 'a0') next = t('nx.hard', {lvl: t('fut.' + nextHelp.target + '.h')});
     // the kind word fits the level: not on track yet gets comfort, close but fragile gets told how close it is
-    const cheer = p.noRetire ? t('never.note') : (goal && p.years > 0 && fs === 'bad' ? t('cheer.t', {d: dur(p.years * 12)}) : (goal && p.years > 0 && fs === 'ok' ? t('cheer.ok', {d: dur(p.years * 12)}) : ''));
+    const cheer = p.noRetire ? t('never.note') : (goal && p.years > 0 && /^a\d0?$/.test(fs) ? t('cheer.t', {d: dur(p.years * 12)}) : '');
     $('rpgNextNote').textContent = next;
     $('rpgCheerNote').textContent = cheer;
     // what's already going well, before the problems (only when there are problems to balance)
@@ -1846,10 +1855,8 @@
     S0 = goalSet(p) || !p.noRetire ? market(p) : null;
     st0 = S0 && goalSet(p) ? S0.run(p.X) : null;
     lastChance = st0 ? st0.chance : null; lastMC = st0;
-    if (st0 && ok(R.q, R.keep, R.nL)){
-      const thr = st0.chance < PASS ? PASS : ((st0.chance < 0.99 || !ok(R.q, R.shock, R.nL)) ? 0.99 : null);
-      if (thr){ const x = S0.amount(thr); lastQuest = {thr, res: x === null ? {impossible: true} : (x <= p.X ? {ok: true} : {X: x})}; }
-    }
+    // what the next step of the adventurer's ladder takes
+    if (st0){ const rl = rlOf(p, futState(p, st0)), a = rl < 4 ? ageOfRl(p, rl + 1) : null; lastQuest = a ? {a, X: S0.amount(PASS, a)} : null; }
     renderScen(p, R); renderStop(p, R); renderRetirement(p, R); renderBadStart(p, R);
     renderAges(p, R, open.id === 'pAges'); renderFix(p, R); renderDecision(p, R); renderMethod(p, R);
     if (open.id === 'pPlans') renderPlans(true);
@@ -2002,7 +2009,7 @@
       const next = [70, 80, 90, 100].find(a => a > p.retire && st.n[a] / 10000 < PASS);
       const passed = [70, 80, 90, 100].filter(a => a > p.retire && st.n[a] / 10000 >= PASS), end = !next ? 100 : (mid >= next && next < 100 ? next + 10 : next);
       const w = clamp((mid - p.retire) / (end - p.retire), 0.02, 1) * 100;
-      el.innerHTML = '<h2 class="ansh">' + esc(tr ? t('wk.try', {a: isFinite(st.mid) ? ageOut(st.mid) : '100+'}) : t(p.start > 0 ? 'wk.h' : 'wk.h0')) + '</h2>' + (tr || p.stopped || firstThing() ? '' : '<p class="sm">' + esc(t('wk.many')) + '</p>') +
+      el.innerHTML = '<h2 class="ansh">' + esc(tr ? t('wk.try', {a: isFinite(st.mid) ? ageOut(st.mid) : '100+'}) : passed.length ? t('ans.some', {a: passed[passed.length - 1]}) : t(p.start > 0 ? 'wk.h' : 'wk.h0')) + '</h2>' + (tr || p.stopped || passed.length || firstThing() ? '' : '<p class="sm">' + esc(t('wk.many')) + '</p>') +
         '<p>' + (tr ? esc(t(yrs > m0 + 0.2 ? 'wk.up' : 'wk.same', {y: yearsTxt(yrs), z: yearsTxt(m0)})) : esc(t(p.stopped ? 'wk.soS' : 'wk.so', {y: yearsTxt(yrs), r: p.retire}) + (p.incomes.length ? ' ' + t('wk.pen', {x: money(p.incomes.reduce((a, x) => a + (x.to === null || x.to > st.mid ? x.amt : 0), 0)), y: money(p.spend)}) : ''))) + '</p>' +
         '<div class="yrs"><b style="width:' + w + '%"></b><span class="me" style="left:' + clamp(w, 6, 94) + '%">' + ic(n, '') + '</span><span style="left:0" class="l">' + p.retire + '</span>' +
         passed.map(a => '<span style="left:' + ((a - p.retire) / (end - p.retire) * 100) + '%">' + a + ' ✓</span>').join('') + (end !== next && next ? '<span style="left:' + ((next - p.retire) / (end - p.retire) * 100) + '%">' + next + '</span>' : '') + (passed.includes(end) ? '' : '<span class="r" style="left:100%">' + end + '</span>') + '</div>' +
@@ -2336,7 +2343,7 @@
     box.innerHTML = '<p class="note">' + esc(t('sp.s')) + '</p>' + sp.map((h, i) => {
       const r = h.rule || {k: ''}, nm = x => x.p === 'own' ? t('pl.own') : t('pl.' + x.p);
       return '<div class="spart"><div class="sphead"><span class="box"><select data-sp="' + i + '" data-k="p" aria-label="' + esc(t('sp.where')) + '">' + opts(h.p) + '</select></span>' + (sp.length > 1 ? '<button type="button" class="xbtn" data-sprm="' + i + '" aria-label="' + esc(t('x.rm')) + '">✕</button>' : '') + '</div>' +
-        '<div class="mini2">' + inp(i, 'a', h.a, t('sp.a')) + inp(i, 'm', h.m, t('sp.m')) + '</div>' + (h.p === 'own' ? '<div class="mini2">' + inp(i, 'g', h.g, t('sp.g'), '%') + inp(i, 'v', h.v, t('sp.v'), '%') + '</div>' : '') +
+        '<div class="mini2">' + inp(i, 'a', h.a, t('sp.a')) + inp(i, 'm', h.m, t('sp.m')) + '</div>' + '<div class="mini2">' + inp(i, 'g', rateOf(h).g, t('sp.g'), '%') + (h.p === 'own' ? inp(i, 'v', h.v, t('sp.v'), '%') : '<p class="sm spg">' + esc(t(h.p === 'btc' ? 'sp.g.btc' : 'sp.g.s')) + '</p>') + '</div>' +
         '<label class="mini"><span>' + esc(t('sp.r')) + '</span><span class="box"><select data-sp="' + i + '" data-k="rk"><option value="">' + esc(t('sp.r.none')) + '</option>' + ['age', 'amt', 'unit'].map(k => '<option value="' + k + '"' + (r.k === k ? ' selected' : '') + '>' + esc(t('sp.r.' + k)) + '</option>').join('') + '</select></span></label>' +
         (r.k ? '<div class="mini2">' + inp(i, 'rv', r.v, t('sp.r.' + r.k + '.l')) + (r.k === 'unit' ? inp(i, 'rp', r.price, t('sp.price')) : '') + '</div><label class="mini"><span>' + esc(t('sp.then')) + '</span><span class="box"><select data-sp="' + i + '" data-k="to"><option value="">' + esc(t('sp.spend')) + '</option>' + sp.map((x, j) => j === i ? '' : '<option value="' + j + '"' + (h.to !== undefined && h.to !== '' && +h.to === j ? ' selected' : '') + '>' + esc(t('sp.to', {n: nm(x)})) + '</option>').join('') + '</select></span></label>' : '') + '</div>';
     }).join('') + (sp.length < 10 ? '<button type="button" class="addbtn" id="spAdd">' + esc(t('sp.add')) + '</button>' : '') + '<p class="sptot" id="spTot"></p>' + (spDone ? '' : '<div class="btns"><button type="button" class="bigbtn" id="spSave">' + esc(t('sp.see')) + '</button></div>') + '<p class="sm">' + esc(t('sp.how')) + '</p>';
@@ -2346,9 +2353,10 @@
   function spEdit(e){
     const el = e.target, i = +el.dataset.sp, k = el.dataset.k, h = sp[i]; if (!h) return;
     const n = parseFloat(String(el.value).replace(/[^0-9.\-]/g, '')) || 0;
-    if (k === 'p'){ h.p = el.value; if (h.p === 'own' && h.g === undefined){ h.g = 7; h.v = 15; } }
+    if (k === 'p'){ h.p = el.value; if (h.p === 'own'){ if (h.g === undefined || h.g === '') h.g = 7; if (h.v === undefined) h.v = 15; } else { delete h.g; delete h.v; } }
     else if (k === 'rk'){ if (el.value) h.rule = {k: el.value, v: '', price: ''}; else { delete h.rule; delete h.to; } }
     else if (k === 'rv') h.rule.v = n; else if (k === 'rp') h.rule.price = n; else if (k === 'to') h.to = el.value === '' ? '' : +el.value;
+    else if (k === 'g'){ if (String(el.value).trim() === '' && h.p !== 'own') delete h.g; else h.g = clamp(n, -10, 40); }
     else h[k] = n;
     if (el.tagName === 'SELECT') drawSplit(); else splitTotal();
   }
@@ -2400,7 +2408,7 @@
   function sweetSpot(S){
     const c0 = S.chanceAt(0), from = Math.max(0.5, Math.ceil(c0 * 100 + 1e-9) / 100);
     if (from > 0.85) return {top: true, c0};
-    const at = c => S.amount(Math.round(c * 1000) / 1000), x0 = at(from), x1 = at(from + 0.1);
+    const at = c => S.amount(Math.round(c * 1000) / 1000, 100, true), x0 = at(from), x1 = at(from + 0.1);
     if (x0 === null || x1 === null) return {none: true, from};
     const base = (x1 - x0) / 10;
     for (let c = Math.round(from * 100) + 10; c <= 97; c++){
@@ -2425,7 +2433,7 @@
     if (!payChart) return;
     const C = potChart.$colours, max = Math.max(tidy((T[6].X || T[5].X || T[0].X || 1000) * 1.1), tidy(p.X * 1.1), 100), v = [{x: p.X, label: t('st.you'), color: C.stop}];
     if (sw.X) v.push({x: sw.X, label: t('st.sweetTag'), color: C.s1});
-    payChart.data.datasets[0].data = Array.from({length: S0.rules ? 25 : 81}, (_, i, n = S0.rules ? 24 : 80) => ({x: max * i / n, y: S0.chanceAt(max * i / n) * 100}));
+    payChart.data.datasets[0].data = Array.from({length: 81}, (_, i) => ({x: max * i / 80, y: S0.near(max * i / 80) * 100}));
     payChart.data.datasets[1].data = T.filter(g => g.X).map(g => ({x: g.X, y: S0.chanceAt(g.X) * 100}));
     payChart.options.scales.x.min = 0; payChart.options.scales.x.max = max;
     payChart.$mk = {tagText: C.surface, labelBg: C.bg, vlines: v, hlines: []}; payChart.update('none');
@@ -2480,7 +2488,7 @@
     S('fSteps', p.steps.length ? String(p.steps.length) : t('none')); S('fTwo', t(p.two ? 'on' : 'off'));
     S('fMonth', st(['Left', 'Rate', 'Cash'])); S('fDebt', (g0('sDebtPay') || g0('sDebt')) ? st(['Debt', 'Other', 'Exp']) : t('none'));
     S('fLife', st(['Job', 'House', 'HomePay', 'Car', 'CarPay', 'CarNeed', 'Deps', 'Kids', 'School', 'KidCost', 'Big', 'BigPay', 'Will'])); S('fIns', st(['Health', 'Life', 'HomeIns', 'CarIns', 'Income', 'Critical', 'Accident']));
-    S('fGrow', t(p.growth === p.growthR ? 'ds.grow1' : 'ds.grow', {a: pct(p.growth), b: pct(p.growthR), c: pct(p.infl)})); S('fSet', '');
+    ['growth', 'vol1'].forEach(k => { $(k).closest('.field').hidden = !!p.parts; }); S('fGrow', t(p.hold ? 'ds.growN' : p.growth === p.growthR ? 'ds.grow1' : 'ds.grow', {a: pct(p.growth), b: pct(p.growthR), c: pct(p.infl)})); S('fSet', '');
     document.querySelectorAll('.placenow').forEach(el => { el.textContent = placeName(raw); });
     const p2 = place(raw.place2); document.querySelectorAll('.placenow2').forEach(el => { el.textContent = p2 ? t('pl.' + p2.id) : t('pl.after.now', {g: pct(p.growthR)}); });
   }
@@ -2857,7 +2865,10 @@
   applyLook();
   if (window.Chart){ try { buildCharts(); } catch(e){ potChart = retChart = mcChart = payChart = stopChart = null; } }
   if (!potChart) document.querySelectorAll('.chart').forEach(el => { el.hidden = true; });
-  document.addEventListener('input', e => { if (e.target.matches('[data-save]')) render(); });
+  // money in several places takes longer to work out, so wait for a pause in the typing instead of redoing it for every key
+  let typing = null;
+  const renderSoon = () => { clearTimeout(typing); if (state && state.p.hold) typing = setTimeout(render, 350); else render(); };
+  document.addEventListener('input', e => { if (e.target.matches('[data-save]')) renderSoon(); });
   document.addEventListener('change', e => { if (e.target.matches('select[data-save], input[type=checkbox][data-save]')) render(); });
   document.addEventListener('focusout', e => {
     const el = e.target;

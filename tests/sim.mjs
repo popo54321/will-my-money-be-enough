@@ -47,5 +47,6 @@ check(run([part('world', 50000, 1, { rule: { k: 'age', v: 3 }, to: -1 })]) === r
 { const S = sim.open(plan({ p: { hold: [part('world', 20000, 0.3), part('btc', 30000, 0.7, { rule: { k: 'amt', v: 90000 }, to: -1 })] } })); for (const c of [0.5, 0.75]) { const x = S.amount(c); check(x === null || S.run(x).chance >= c, `with stop rules, ${x} should really give ${c}`); } }
 { const ids = ['bank', 'world', 'gold', 'btc', 'bond', 'mix', 'set', 'thbond'], S = sim.open(plan({ p: { hold: ids.map(i => part(i, 6250, 0)) } })), v = S.parts(0);
   ids.forEach((id, i) => { const x = places.by(id), a = sim.open(plan({ p: { hold: [part(id, 6250, 0), part('bank', 0, 0)] } })).parts(0)[0], r = Math.log(v[i].good / v[i].bad) / Math.log(a.good / a.bad); check(Math.abs(r - 1) < 0.06, `${id} should swing as much among eight places as alone (${r.toFixed(2)} times)`); }); }
-check(places.all.every(x => x.g <= 6 && x.v > 0 && x.g2 <= 5), 'every place needs a cautious guess'); check(places.by('btc').g === 0, 'no growth is assumed for Bitcoin');
+check(places.all.every(x => (x.g <= 6 || x.id === 'btc') && x.v > 0 && x.g2 <= 5), 'every place needs a cautious guess'); check(places.by('btc').g === 8, 'Bitcoin starts at 8% a year');
+{ const S = sim.open(plan({ p: { growth: 0.06, vol1: 0 } })); check(Math.abs(S.fan(0).f50[20] / (50000 * Math.pow(1.06 / 1.03, 20)) - 1) < 0.001, 'rising prices should be taken off growth once, not twice'); }
 if (bad) process.exit(1); console.log('✓ the market test matches month-by-month sums; splits and stop rules hold');

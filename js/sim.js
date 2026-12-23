@@ -76,7 +76,9 @@
         G[j][i] = a; T[j][i] = Math.abs(g - d) < 1e-7 ? 12 * Math.pow(d, 11) : (a - d12) / (g - d);
       }
     }
-    st = {key, years: n, G, T};
+    const GT = new Float32Array(PATHS * n * J * 2);
+    for (let j = 0; j < J; j++) for (let i = 0, o = j * 2, w = J * 2; i < PATHS * n; i++, o += w){ GT[o] = G[j][i]; GT[o + 1] = T[j][i]; }
+    st = {key, years: n, G, GT};
     sets.push(st); if (sets.length > 2) sets.shift();
     return st;
   }
@@ -107,13 +109,15 @@
     // or once you own v units ('unit', price: what one costs now). Checked every birthday. to: the place that gets the money next, or -1.
     const pots = new Float64Array(J || 1), add = new Float64Array(J || 1), price = new Float64Array(J || 1), offY = new Int32Array(J || 1);
     const rules = !!hold && hold.some(h => h.rule);
-    const net = 1 - p.fees;
+    const net = 1 - p.fees, GT = M ? M.GT : null, pm = Float64Array.from(hold || [], h => h.pm || 0), hasRule = (hold || []).map(h => !!h.rule);
     function shares(y){
+      let changed = y === 0;
       for (let j = 0; j < J; j++){
         const r = hold[j].rule;
-        if (r && offY[j] < 0 && (r.k === 'age' ? y >= r.v : r.k === 'amt' ? pots[j] >= r.v : pots[j] >= r.v * price[j])) offY[j] = y;
-        add[j] = 0;
+        if (r && offY[j] < 0 && (r.k === 'age' ? y >= r.v : r.k === 'amt' ? pots[j] >= r.v : pots[j] >= r.v * price[j])){ offY[j] = y; changed = true; }
       }
+      if (!changed) return;
+      for (let j = 0; j < J; j++) add[j] = 0;
       for (let j = 0; j < J; j++){
         let t = j, hops = 0;
         while (t >= 0 && offY[t] >= 0 && hops++ < J) t = hold[t].to === undefined ? -1 : hold[t].to;
@@ -130,10 +134,11 @@
         else if (one[y] < 0){ if (tot + one[y] < 0) return -1 - y; const f = 1 + one[y] / tot; for (let j = 0; j < J; j++) pots[j] *= f; }
         tot = 0;
         if (rules) shares(y);
-        for (let j = 0; j < J; j++){
-          if (rules) price[j] *= M.G[j][at + y] / net;
-          const h = hold[j], c = y < end ? (X * add[j] + (y < H2 ? h.pm || 0 : 0)) * u[y] : 0;
-          pots[j] = pots[j] * M.G[j][at + y] + c * M.T[j][at + y]; tot += pots[j];
+        const uy = y < end ? u[y] : 0, both = y < H2;
+        for (let j = 0, i = (at + y) * J * 2; j < J; j++, i += 2){
+          const g = GT[i];
+          if (hasRule[j]) price[j] *= g / net;
+          tot += pots[j] = pots[j] * g + (uy === 0 ? 0 : (X * add[j] + (both ? pm[j] : 0)) * uy * GT[i + 1]);
         }
       }
       return tot;
@@ -193,26 +198,59 @@
       const s = out.slice().sort(), age = f => p.age + s[Math.floor(f * (PATHS - 1))];
       return {n, chance: n[100] / PATHS, bad: age(0.1), mid: age(0.5), good: age(0.9)};
     }
-    // The least each future needs you to invest to last to 100, smallest first: gives the amount for any chance at once.
-    let reqs = null;
-    function required(){
-      if (reqs) return reqs;
-      reqs = new Float64Array(PATHS);
-      for (let k = 0; k < PATHS; k++){
-        const iA = k * nA, iB = k * nB;
-        let need = q.legacy;
-        for (let y = at100 - 1; y >= N; y--){
-          const j = iB + y;
-          need = Math.max(0, (need + al[y] * B.S[j] + (be[y] - partner(y) * u[y]) * B.T[j]) / B.G[j]);
-          need = Math.max(one[y] < 0 ? -one[y] : 0, need - one[y]);
+    // what each future needs when you stop work to last to an age. partner: still adding after that. The same whatever you add, so kept.
+    const needs = {};
+    function needAt(withPartner, to, count){
+      const n = count || PATHS, key = withPartner + '|' + to + '|' + n;
+      if (needs[key]) return needs[key];
+      const o = new Float64Array(n);
+      for (let k = 0; k < n; k++){
+        let v = to === 100 ? q.legacy : 0;
+        for (let y = to - p.age - 1; y >= N; y--){
+          const j = k * nB + y;
+          v = Math.max(0, (v + al[y] * B.S[j] + (be[y] - (withPartner ? partner(y) * u[y] : 0)) * B.T[j]) / B.G[j]);
+          v = Math.max(one[y] < 0 ? -one[y] : 0, v - one[y]);
         }
+        o[k] = v;
+      }
+      return needs[key] = o;
+    }
+    // one future's money when you stop work; below zero if a cost before then couldn't be paid
+    function atEnd(k, X){
+      if (hold) return split(k, X);
+      let P = q.start;
+      for (let y = 0; y < N; y++){ if (one[y] !== 0){ P += one[y]; if (P < 0) return -1; } P = P * A.G[k * nA + y] + (X + partner(y)) * u[y] * A.T[k * nA + y]; }
+      return P;
+    }
+    const outflow = Array.from(one).slice(0, N).some(v => v < 0);
+    // the chance to last to an age for one amount, from the first n futures
+    const share = (X, n, to) => { const need = needAt(true, to || 100, n); let g = 0; for (let k = 0; k < n; k++) if (atEnd(k, X) >= need[k]) g++; return g / n; };
+    // The least each future needs you to invest to last to 100, smallest first: gives the amount for any chance at once.
+    const reqsOf = {};
+    function required(to){
+      to = to || 100;
+      if (reqsOf[to]) return reqsOf[to];
+      const reqs = new Float64Array(PATHS), needs = needAt(true, to);
+      for (let k = 0; k < PATHS; k++){
+        const iA = k * nA;
+        const need = needs[k];
         if (hold){
           // no simple formula once money comes out of several places, so home in on each future's amount
-          let lo = 0, hi = 1000;
-          if (split(k, 0) >= need){ reqs[k] = 0; continue; }
-          while (split(k, hi) < need && hi < 1e10){ lo = hi; hi *= 4; }
-          if (hi >= 1e10){ reqs[k] = Infinity; continue; }
-          for (let n = 0; n < 40 && hi - lo > 1 + hi * 1e-4; n++){ const m = (lo + hi) / 2; if (split(k, m) >= need) hi = m; else lo = m; }
+          const base = split(k, 0);
+          if (base >= need){ reqs[k] = 0; continue; }
+          // without stop rules or big costs every extra 1 a month adds the same, so two tries give the answer
+          let x1 = 1000, f1 = split(k, x1) - need;
+          if (!rules && !outflow){ const more = f1 + need - base; reqs[k] = more > 0 ? (need - base) / more * 1000 : Infinity; continue; }
+          // otherwise nearly a straight line: aim along it, keeping the answer between a try that's too low and one that's enough
+          let lo = 0, fl = base - need, hi = 0, fh = 0;
+          while (f1 < 0 && x1 < 1e10){ const g = (f1 - fl) / (x1 - lo); lo = x1; fl = f1; x1 = g > 0 ? Math.min(x1 * 8, Math.max(x1 * 1.05, (x1 - f1 / g) * 1.02)) : x1 * 4; f1 = split(k, x1) - need; }
+          if (f1 < 0){ reqs[k] = Infinity; continue; }
+          hi = x1; fh = f1;
+          for (let n = 0; n < 24 && hi - lo > 5 + hi * 0.003; n++){
+            let m = lo + (hi - lo) * -fl / (fh - fl); const w = hi - lo;
+            m = n % 4 === 3 ? (lo + hi) / 2 : Math.min(hi - w * 0.02, Math.max(lo + w * 0.02, m + (n % 2 ? -1 : 1) * hi * 0.001));
+            const f = split(k, m) - need; if (f >= 0){ hi = m; fh = f; } else { lo = m; fl = f; }
+          }
           reqs[k] = hi; continue;
         }
         let a = q.start, b = 0, r = 0;
@@ -225,32 +263,47 @@
         atLeast(need);
         reqs[k] = r;
       }
-      return reqs.sort();
+      return reqsOf[to] = reqs.sort();
     }
     // the smallest amount that reaches a chance, rounded up; null if none does
-    function amount(c){
-      const x = required()[Math.ceil(c * PATHS - 1e-9) - 1];
-      if (!isFinite(x) || x > 1e9) return null;
-      const s = x > 1e5 ? 100 : 10;
-      let v = Math.ceil(x / s - 1e-9) * s;
+    // rough: straight from the list above, for drawing a curve
+    function amount(c, to, rough){
+      to = to || 100;
+      const id = c + '|' + to;
+      if (rules && !rough && found.has(id)) return found.get(id);
+      const x = required(to)[Math.ceil(c * PATHS - 1e-9) - 1], s = x > 1e5 ? 100 : 10;
+      let v = !isFinite(x) || x > 1e9 ? null : Math.ceil(x / s - 1e-9) * s;
       // with stop rules more a month isn't always better, so check the answer and look a little higher if it falls short
-      if (rules){ for (let k = 0; k < 12; k++){ if (chanceAt(v) >= c) return v; v = Math.ceil(v * 1.06 / s) * s; } return null; }
+      if (rules && !rough && v !== null){
+        let k = 0;
+        while (k < 14 && chanceAt(v, to) < c){ v = Math.ceil((v + s) * (k < 4 ? 1.003 : 1.05) / s) * s; k++; }
+        if (k === 14) v = null;
+        found.set(id, v);
+      }
       return v;
     }
+    const found = new Map();
+    // about what chance an amount gives, read from the same list
+    const near = X => { const r = required(); let lo = 0, hi = PATHS; while (lo < hi){ const m = (lo + hi) >> 1; if (r[m] <= X + 1e-9) lo = m + 1; else hi = m; } return lo / PATHS; };
     const seen = new Map();
-    const chanceAt = X => { if (rules){ const k = Math.round(X * 100); if (!seen.has(k)) seen.set(k, run(X).chance); return seen.get(k); } const r = required(); let lo = 0, hi = PATHS; while (lo < hi){ const m = (lo + hi) >> 1; if (r[m] <= X + 1e-9) lo = m + 1; else hi = m; } return lo / PATHS; };
+    const chanceAt = (X, to) => { if (rules){ const k = Math.round(X * 100) + '|' + (to || 100); if (!seen.has(k)) seen.set(k, share(X, PATHS, to)); return seen.get(k); } const r = required(to); let lo = 0, hi = PATHS; while (lo < hi){ const m = (lo + hi) >> 1; if (r[m] <= X + 1e-9) lo = m + 1; else hi = m; } return lo / PATHS; };
     // the chance to 100 for stopping at each birthday from now to retirement
     function stops(X){
       // what each future needs at retirement when the partner has stopped too
-      const need = new Float64Array(PATHS), good = new Float64Array(N + 1);
-      for (let k = 0; k < PATHS; k++){
-        let v = q.legacy;
-        for (let y = at100 - 1; y >= N; y--){
-          const j = k * nB + y;
-          v = Math.max(0, (v + al[y] * B.S[j] + be[y] * B.T[j]) / B.G[j]);
-          v = Math.max(one[y] < 0 ? -one[y] : 0, v - one[y]);
+      const need = needAt(false, 100), good = new Float64Array(N + 1);
+      if (hold && !outflow){
+        // one pass forwards: what's there at each birthday, times what it grows by from then on
+        const after = new Float64Array((N + 1) * J), gain = new Float64Array((N + 1) * J);
+        for (let k = 0; k < PATHS; k++){
+          const at = k * M.years;
+          for (let j = 0; j < J; j++){
+            let g = 1, extra = 0; after[N * J + j] = 1; gain[N * J + j] = 0;
+            for (let y = N - 1; y >= 0; y--){ g *= M.G[j][at + y]; if (one[y] > 0) extra += one[y] * hold[j].s * g; after[y * J + j] = g; gain[y * J + j] = extra; }
+          }
+          split(k, X, undefined, y => { let t = 0; for (let j = 0; j < J; j++) t += pots[j] * after[y * J + j] + gain[y * J + j]; if (t >= need[k]) good[y]++; });
         }
-        need[k] = v;
+        good[N] = chanceAt(X) * PATHS;
+        return Array.from(good, v => v / PATHS);
       }
       for (let k = 0; k < PATHS; k++) for (let s = 0; s < N; s++){
         if (hold){ if (split(k, X, s) >= need[k]) good[s]++; continue; }
@@ -276,7 +329,7 @@
       }
       return r;
     }
-    return {rules, parts: hold ? parts : null, run, amount, chanceAt, stops, fan, required};
+    return {rules, share, near, parts: hold ? parts : null, run, amount, chanceAt, stops, fan, required};
   }
   window.MMA.sim = {PATHS, open};
 })();

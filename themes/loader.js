@@ -18,11 +18,10 @@
     var god = th.levels[29][0], top = th.levels[28][0], zero = th.levels[0][0], w = th.words;
     Object.keys(w.text).forEach(function (k) { set(k, w.text[k]); });
     set('quest.godTop', 'You’ve reached the very top. There’s nothing above ' + god + '.');
-    set('adv.comboGod', top + ', plus every check Healthy and a pot that never shrinks, even at 5 times the spending.');
+    set('adv.comboGod', top + ', plus every check Healthy and savings that never shrink, even at 5 times the spending.');
     set('m.p10', 'You meet ' + w.your + ' once every question is answered. ' + god + ', level 29, needs ' + top +
-      ' first, every check on Quests Healthy, and a pot that, with steady growth, never gets smaller in any month of ' +
-      'retirement even if you spent 5 times as much, up to 120 and forever after. Ticking “I’ll retire when I die” makes you ' +
-      'Level 0, ' + zero + ', whatever else you answer.');
+      ' first, every check on Quests Healthy, and savings that never get smaller after you stop work, even if you spent 5 times as much. ' +
+      'If you tick “I don’t plan to stop working” you’re Level 0, ' + zero + ', whatever else you answer.');
     t['adv.needAll'] = t['adv.needAll'].replace('in the Calculator', 'in My details');
     window.MMA.theme = { tiers: th.tiers, godBg: th.godBg, labourBg: th.labourBg };
   };
