@@ -149,3 +149,4 @@ input[type=range]::-moz-range-track{height:10px;border-radius:5px;border:1px sol
 .sides{margin-top:8px;padding:10px 12px;border:1.5px solid var(--muted);border-radius:14px;font-size:.9rem;line-height:1.45;} .cmr .sides p{display:block;margin:0 0 6px;font-size:inherit;} .cmr .sides p:last-child{margin:0;}
 .ideas{margin:0 0 12px;padding-left:20px;line-height:1.5;} .ideas li{margin-bottom:6px;} .ages .path{margin-top:10px;} #debtNote:empty{display:none;}
 .placebtn{box-sizing:border-box;} .spg{align-self:end;margin:0 0 6px;}
+.rpgname,#rpgName,#rvIn h1,.setup h1,.qn,.rn{overflow-wrap:anywhere;hyphens:auto;}
