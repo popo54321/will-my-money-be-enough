@@ -1,40 +1,35 @@
 // Will My Money Be Enough? - app logic: inputs, model, rendering, charts, Summary tab.
-// Text lives in js/i18n/*.js, class symbols in js/icons.js, styles in css/styles.css.
+// Text lives in js/i18n/en.js, class symbols in js/icons.js, styles in css/styles.css.
 (function(){
   'use strict';
   const $ = id => document.getElementById(id);
   const STORE = 'paying-in-stop-v4', PLANS = 'paying-in-plans-v1';
-  const FONT = '"Nunito", "Noto Sans Thai", "Noto Sans SC", system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif';
+  const FONT = '"Nunito", system-ui, -apple-system, "Segoe UI", sans-serif';
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
   // Live-to slider: ages up to MAX_AGE, then one more step, FOREVER, for "keep going forever".
   // Forever models FH months past retirement, then works out the rest with the long-run maths in foreverOut().
   const MAX_AGE = 120, FOREVER = MAX_AGE + 1, FH = 1200;
   let inForever = false;
 
-  /* ---------- languages ---------- */
-  const I18N = window.MMA.i18n;
-  let LANG = 'en';
-  const HTML_LANG = {en: 'en-GB', th: 'th', zh: 'zh-CN'};
+  /* ---------- text ---------- */
+  const TEXT = window.MMA.i18n.en;
   function t(k, v){
     // in forever mode a key with a '.f' version uses that instead
-    if (inForever && (I18N.en[k + '.f'] !== undefined)) k += '.f';
-    let s = I18N[LANG] && I18N[LANG][k];
-    if (s === undefined) s = I18N.en[k];
+    if (inForever && TEXT[k + '.f'] !== undefined) k += '.f';
+    let s = TEXT[k];
     if (s === undefined) return k;
     if (v) s = s.replace(/\{(\w+)\}/g, (m, n) => (v[n] !== undefined && v[n] !== null) ? v[n] : '');
     return s;
   }
-  const join = arr => arr.filter(Boolean).join(LANG === 'zh' ? '' : ' ');
+  const join = arr => arr.filter(Boolean).join(' ');
   const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   function applyStatic(){
-    document.documentElement.lang = HTML_LANG[LANG] || 'en-GB';
     document.title = t('title');
     document.querySelectorAll('[data-t]').forEach(el => { el.textContent = t(el.dataset.t, el.dataset.n ? {n: el.dataset.n} : null); });
     document.querySelectorAll('label[data-l]').forEach(el => {
       el.innerHTML = esc(t(el.dataset.l)) + (el.dataset.h ? '<span class="hint">' + esc(t(el.dataset.h)) + '</span>' : '');
     });
     document.querySelectorAll('[data-ph]').forEach(el => { el.placeholder = t(el.dataset.ph); });
-    $('langSeg').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === LANG)));
   }
 
   /* ---------- optional rows ---------- */
@@ -114,7 +109,7 @@
     writeRaw(raw); render();
   }
   const CORE = {start: '10,000', monthly: '500', raise: '', infl: '3', growth: '7', growth2: '5', age: '30', retire: '60', spend: '1,500',
-    s1: '25', s2: '5', yield: '2', vol1: '15', vol2: '10', fall: '30', pay: '', two: false, pSame: true};
+    yield: '2', vol1: '15', vol2: '10', fall: '30', pay: '', two: false, pSame: true};
   function defaults(){
     const d = Object.assign({}, CORE);
     document.querySelectorAll('[data-save]').forEach(el => {
@@ -143,10 +138,8 @@
   }
 
   /* ---------- UI state ---------- */
-  const navLang = (navigator.language || 'en').toLowerCase();
   const ui = {unit: 'cash', unitSet: false, touched: false, stopAge: null, live: 100, liveSet: false, answers: {match: null, cash: null, debt: null, life: null},
-    look: 'cream', tab: 'calc', hideAmts: false,
-    lang: navLang.startsWith('th') ? 'th' : (navLang.startsWith('zh') ? 'zh' : 'en')};
+    look: 'cream', tab: 'calc', hideAmts: false};
   function loadAll(){
     let saved = {};
     try { saved = JSON.parse(localStorage.getItem(STORE) || '{}') || {}; } catch(e){ saved = {}; }
@@ -156,7 +149,6 @@
     if (saved.ui){
       // actual future amounts are the default; keep today's prices only for people who picked it themselves
       if (saved.ui.unitSet && (saved.ui.unit === 'real' || saved.ui.unit === 'cash')){ ui.unit = saved.ui.unit; ui.unitSet = true; }
-      if (saved.ui.lang && I18N[saved.ui.lang]) ui.lang = saved.ui.lang;
       if (saved.ui.look === 'night') ui.look = 'night';
       if (saved.ui.tab === 'sum' || saved.ui.tab === 'det') ui.tab = saved.ui.tab;
       if (saved.ui.hideAmts === true) ui.hideAmts = true;
@@ -210,7 +202,6 @@
       start: Math.max(0, g('start', 0)), X: Math.max(0, g('monthly', 0)), raise: clamp(g('raise', 0), -10, 20) / 100,
       infl: clamp(g('infl', 0), 0, 25) / 100, growth: clamp(g('growth', 0), -20, 40) / 100, growthR: clamp(g('growth2', 0), -20, 40) / 100,
       age, years, retire, badRetire, noRetire, spend: Math.max(0, g('spend', 0)),
-      s1: clamp(g('s1', 25), 0.1, 99) / 100, s2: clamp(g('s2', 5), 0.1, 99) / 100,
       fees: clamp(g('fees', 0), 0, 10) / 100, tax: clamp(g('tax', 0), 0, 90) / 100, legacy: Math.max(0, g('legacy', 0)),
       steps, incomes, oneoffs,
       two, pAge, pRetire, badPartner, pStart: two ? Math.max(0, g('pStart', 0)) : 0, pX: two ? Math.max(0, g('pMonthly', 0)) : 0,
@@ -274,8 +265,6 @@
   const pct = v => (Math.round(v * 1000) / 10) + '%';
   function dur(m){
     const y = Math.floor(m / 12), mo = m % 12;
-    if (LANG === 'th') return [y ? y + ' ปี' : '', mo ? mo + ' เดือน' : ''].filter(Boolean).join(' ') || '0 เดือน';
-    if (LANG === 'zh') return ((y ? y + '年' : '') + (mo ? mo + '个月' : '')) || '0个月';
     const parts = [];
     if (y) parts.push(y + (y === 1 ? ' year' : ' years'));
     if (mo) parts.push(mo + (mo === 1 ? ' month' : ' months'));
@@ -283,11 +272,9 @@
   }
   function ageText(m, p){
     const total = p.age * 12 + m, y = Math.floor(total / 12), mo = total % 12;
-    if (LANG === 'th') return 'อายุ ' + y + ' ปี' + (mo ? ' ' + mo + ' เดือน' : '');
-    if (LANG === 'zh') return y + '岁' + (mo ? mo + '个月' : '');
     return 'age ' + y + (mo ? ' and ' + mo + (mo === 1 ? ' month' : ' months') : '');
   }
-  const capFirst = s => LANG === 'en' ? s.charAt(0).toUpperCase() + s.slice(1) : s;
+  const capFirst = s => s.charAt(0).toUpperCase() + s.slice(1);
   const ageAt = (m, p) => Math.floor(p.age + m / 12);
   const unitWords = () => t(unitCash ? 'u.words.cash' : 'u.words.real');
   /* ---------- the model ---------- */
@@ -405,30 +392,8 @@
     const forever = L > MAX_AGE;
     const q = makeModel(p, forever), H = q.H;
     const nL = forever ? FH : (L - p.retire) * 12;
-    // scenarios: keep paying in forever, nothing taken out
-    const acc = run(q, {acc: true, len: q.accLen});
-    const share = new Float64Array(q.accLen);
-    let cross = null, m1 = null, m2 = null;
-    for (let m = 0; m < q.accLen; m++){
-      const c = acc.co[m], g = acc.gr[m];
-      const sh = c <= 0 ? 0 : (g <= 0 ? 1 : c / (c + g));
-      share[m] = sh;
-      if (cross === null && sh < 0.5) cross = m;
-      if (m1 === null && sh < p.s1) m1 = m;
-      if (m2 === null && sh < p.s2) m2 = m;
-    }
-    let m3 = null, pot3 = null;
-    if (m1 !== null){
-      const s3 = run(q, {acc: true, stop: m1, len: q.accLen});
-      for (let m = m1; m < q.accLen; m++){
-        const hyp = q.X * q.u[m] + q.cP[m], g = s3.gr[m];
-        const sh = hyp <= 0 ? 0 : (g <= 0 ? 1 : hyp / (hyp + g));
-        if (sh < p.s2){ m3 = m; pot3 = s3.pot[m]; break; }
-      }
-    }
     const keep = run(q, {stop: H});
     const stopRes = run(q, {stop: N * 12});
-    const s3Ret = m1 !== null ? run(q, {stop: Math.min(m1, H)}) : null;
     const need = needBack(q, keep, nL);
     let coast = null;
     if (p.spend > 0 || p.legacy > 0){
@@ -445,7 +410,8 @@
     const pNever = q.rB > 0 ? maxW / q.rB : null;
     // last age the charts show: in forever mode, a little past the age the money runs out, or 120
     const chartL = !forever ? L : clamp(keep.out !== null ? ageAt(keep.out, p) + 5 : MAX_AGE, MAX_AGE, p.retire + FH / 12);
-    return {q, nL, L, N, forever, chartL, acc, share, cross, m1, m2, m3, pot3, keep, stopRes, s3Ret, need, coast, shock, pNever};
+    // m1: the month the stress test says stopping early costs little (filled in by setStop(), after the market test)
+    return {q, nL, L, N, forever, chartL, m1: null, keep, stopRes, early: null, need, coast, shock, pNever};
   }
   // slower extras, computed once per render
   function computeMore(p, R){
@@ -456,7 +422,6 @@
     R.payLow = payToLast(R.qLow, nL);
     R.needLow = needBack(R.qLow, run(R.qLow, {stop: R.qLow.H}), nL);
     R.payNever = R.pNever !== null ? searchX(X => run(q, {X}).pot[q.H] >= R.pNever) : null;
-    if (R.m1 !== null) R.lowS1 = run(R.qLow, {stop: Math.min(R.m1, R.qLow.H)});
     R.god = godTest(p);
     // retirement ages
     R.ages = [];
@@ -650,33 +615,6 @@
   // the pot needed can be endless in forever mode, when growth after retirement doesn't beat inflation
   const monNeed = (p, v, m) => isFinite(v) ? mon(p, v, m) : t('notPossible');
   function setRow(k, fig, cap, text){ $('f' + k).textContent = fig; $('fc' + k).textContent = cap; $('v' + k).textContent = text; }
-  function scenRow(k, m, p, R){
-    const q = R.q;
-    if (xTotal(p) <= 0) return setRow(k, '–', '', t('nothingIn'));
-    if (m !== null && m > q.H && hasRetirementGoal(p) && !p.noRetire && !ok(q, R.keep, R.nL)) return setRow(k, '–', '', t('scen.afterOut'));
-    if (m === null) return setRow(k, t('scen.no'), '', t((q.rA <= 0 && q.rB <= 0) ? 'scen.neverInfl' : 'scen.never100'));
-    const P = R.acc.pot[m], g = R.acc.gr[m], c = R.acc.co[m];
-    const nom = xTotal(p) * Math.pow(1 + p.raise, Math.floor(m / 12));
-    const pre = m === 0 ? t('scen.already') : (m <= q.H ? '' : t('scen.afterRet', {r: p.retire}));
-    const body = t('scen.' + (unitCash ? 'cash' : 'real') + (p.two ? '2' : '1'), {g: mon(p, g, m), nom: money(nom), c: money(c), s: pct(k === '1' ? p.s1 : p.s2)});
-    setRow(k, mon(p, P, m), m === 0 ? t('cap.today') : t('cap.at', {A: ageText(m, p)}), join([pre, body]));
-  }
-  function scen3Row(p, R){
-    const q = R.q;
-    if (xTotal(p) <= 0) return setRow('3', '–', '', t('nothingIn'));
-    if (R.m1 === null) return setRow('3', '–', '', t('s3.na'));
-    if ((R.m1 > q.H || (R.m3 !== null && R.m3 > q.H)) && hasRetirementGoal(p) && !p.noRetire && !ok(q, R.keep, R.nL)) return setRow('3', '–', '', t('scen.afterOut'));
-    if (R.m3 === null) return setRow('3', t('no2'), '', t('s3.no100'));
-    const parts = [];
-    if (R.m3 === R.m1) parts.push(t('s3.straight'));
-    else {
-      parts.push(R.m1 === 0 ? t('s3.yesNow', {A3: ageText(R.m3, p)}) : t('s3.yesAt', {A1: ageText(R.m1, p), A3: ageText(R.m3, p)}));
-      if (R.m2 !== null && R.m3 > R.m2) parts.push(t('s3.later', {d: dur(R.m3 - R.m2)}));
-      if (R.m3 > q.H) parts.push(t('s3.afterRet', {r: p.retire}));
-    }
-    if (R.m1 < q.H) parts.push(t('s3.atRet', {r: p.retire, a: mon(p, R.s3Ret.pot[q.H], q.H), b: mon(p, R.keep.pot[q.H], q.H)}));
-    setRow('3', mon(p, R.pot3, R.m3), t('cap.at', {A: ageText(R.m3, p)}), join(parts));
-  }
   function coastRow(p, R){
     const q = R.q, H = q.H, end = H + R.nL, lv = leaveTxt(p, end);
     if (R.coast === 0) return setRow('C', mon(p, R.keep.pot[0], 0), t('cap.today'), t('coast.now', {r: p.retire, L: R.L, leave: lv}));
@@ -686,18 +624,6 @@
     setRow('C', t('notReached'), '', t('coast.no', {r: p.retire, pot: mon(p, R.keep.pot[H], H), L: R.L, leave: lv, need: mon(p, R.need, H), more: mon(p, R.need - R.keep.pot[H], H)}));
   }
   function renderScen(p, R){
-    const q = R.q, x = xTotal(p);
-    const pw = t(p.two ? 'pw2' : 'pw1', {x: money(x)});
-    let lead;
-    if (x <= 0) lead = t('lead.none');
-    else if (R.cross === 0) lead = t('lead.already', {pw});
-    else if (R.cross === null) lead = t(q.rA <= 0 ? 'lead.neverInfl' : 'lead.never100', {pw});
-    else lead = t('lead.at', {pw, A: ageText(R.cross, p)});
-    $('lead').textContent = lead;
-    $('unitNote').textContent = t(unitCash ? 'unit.cash' : 'unit.real');
-    scenRow('1', R.m1, p, R);
-    scenRow('2', R.m2, p, R);
-    scen3Row(p, R);
     const show = hasRetirementGoal(p);
     $('coastRow').hidden = !show; $('keyNeed').hidden = !show;
     if (show) coastRow(p, R);
@@ -811,9 +737,6 @@
   function renderMC(p, R, mc){
     const q = R.q, end = q.H + R.nL;
     const steady = ok(q, R.keep, R.nL), failed = hasRetirementGoal(p) && !steady;
-    // if steady growth already fails, a big 0% only piles on: say what to fix first instead
-    $('mcChance').textContent = failed ? '–' : Math.round(mc.chance * 100) + '%';
-    $('mcCap').textContent = failed ? t('mc.failCap') : t('mc.cap', {L: R.L, leave: leaveTxt(p, end)});
     let lead;
     if (!hasRetirementGoal(p)) lead = t('mc.noGoal');
     else if (failed) lead = R.keep.out !== null ? t('mc.fail', {A: ageText(R.keep.out, p)}) : t('mc.failShort');
@@ -851,14 +774,199 @@
   // an amount bigger than take-home pay can't be the whole answer, so say so instead of just showing it
   // up: already on track and only looking at the last step, so it's a stretch, not a gap
   const overPay = (p, x, up) => p.pay > 0 && x > p.pay ? t(up ? 'over.payUp' : 'over.pay') : '';
-  function renderRainyFix(p, R, mc){
-    const el = $('mcFix');
-    // when steady growth already fails, the market test isn't the place to fix it
-    if (!hasRetirementGoal(p) || !ok(R.q, R.keep, R.nL)){ el.textContent = ''; return; }
-    const rp = payFor(R.q, R.nL, 0.9);
-    if (rp.ok) el.textContent = t('mc.fixOk', {L: R.L});
-    else if (rp.impossible) el.textContent = t('mc.fixNo', {L: R.L});
-    else el.textContent = join([t('mc.fix', {a: isFinite(mc.o10) ? ageAt(mc.o10, p) : R.L, x: money(rp.X), now: money(p.X), L: R.L}), overPay(p, rp.X)]);
+
+  /* ---------- stress test: chance against amount, and against the age you stop ---------- */
+  // Whether one possible future works depends only on the pot at retirement, so work out once what each future needs
+  // there (going backwards from the end), then test any amount or stop age by growing the pot to retirement.
+  // This gives exactly the same answers as monteCarlo(), fast enough to follow a slider.
+  const STOP_COST = 0.05, TARGETS = [0.5, 0.6, 0.7, 0.8, 0.9, 0.95, 0.99];
+  function makeStress(q, nL, paths){
+    const p = q.p, Z = getZ(), H = q.H, end = H + nL, ny = Math.ceil(end / 12) + 1, yH = Math.ceil(H / 12);
+    const f = (g, z, v) => { let R = g + v * v / 2 + v * z; if (R < -0.95) R = -0.95; return Math.pow((1 + R) * (1 - p.fees) / (1 + p.infl), 1 / 12) - 1; };
+    const pre = new Float64Array(paths * yH), need = new Float64Array(paths), wEnd = q.wd[end - 1];
+    // in forever mode the pot left at the end must be able to live on what it earns
+    const last = !q.forever ? q.legacy - 1e-6 : (wEnd <= 0 ? 0 : (q.rB > 0 ? wEnd / q.rB : Infinity));
+    const post = new Float64Array(ny);
+    for (let k = 0; k < paths; k++){
+      for (let y = 0; y < yH; y++) pre[k * yH + y] = 1 + f(p.growth, Z[k * ZY + Math.min(y, ZY - 1)], p.vol1);
+      for (let y = Math.floor(H / 12); y < ny; y++) post[y] = 1 + f(p.growthR, Z[k * ZY + Math.min(y, ZY - 1)], p.vol2);
+      let N = Math.max(0, last);
+      for (let m = end - 1; m >= H; m--){
+        N = Math.max(0, (N + q.wd[m] - (m < q.H2 ? q.cP[m] : 0)) / post[(m / 12) | 0]);
+        if (N > 0) N = Math.max(0, N - q.one[m]);
+      }
+      need[k] = N;
+    }
+    // a partner who retires after you keeps investing past your retirement, unless you stop early (as in run())
+    const lateNeed = q.H2 > H && q.cP.length ? (() => {
+      const q2 = Object.assign({}, q, {H2: H}); return () => makeStress(q2, nL, paths);
+    })() : null;
+    let lateS = null;
+    const count = (X, stop) => {
+      let good = 0;
+      for (let k = 0; k < paths; k++){
+        let P = q.start;
+        for (let m = 0; m < H; m++){
+          P += q.one[m]; if (P < 0) P = 0;
+          P *= pre[k * yH + ((m / 12) | 0)];
+          if (m < stop) P += X * q.u[m] + (m < q.H2 ? q.cP[m] : 0);
+        }
+        if (P >= need[k]) good++;
+      }
+      return good / paths;
+    };
+    // Chances for stopping at every birthday. With no money going out before retirement the pot never touches zero, so each
+    // month's payment simply grows to retirement and one pass covers every age; otherwise test them one by one.
+    const simple = !q.one.subarray(0, H).some(v => v < 0);
+    const byBirthday = X => {
+      const n = H / 12, good = new Float64Array(n + 1);
+      if (!simple || lateNeed){ for (let y = 0; y <= n; y++) good[y] = self.chance(X, y * 12); return Array.from(good); }
+      const left = new Float64Array(n + 1);
+      for (let k = 0; k < paths; k++){
+        let grow = 1, own = 0;
+        for (let y = n - 1; y >= 0; y--){
+          const g = pre[k * yH + y]; let add = 0;
+          for (let m = y * 12 + 11; m >= y * 12; m--){ add += grow * (X * q.u[m] + (m < q.H2 ? q.cP[m] : 0)); grow *= g; own += grow * q.one[m]; }
+          left[y] = add;
+        }
+        let P = q.start * grow + own;
+        for (let y = 0; y <= n; y++){ if (P >= need[k]) good[y]++; P += left[y]; }
+      }
+      return Array.from(good, v => v / paths);
+    };
+    const self = {chance(X, stop){
+      if (stop === undefined || stop >= H) return count(X, H);
+      if (lateNeed){ lateS = lateS || lateNeed(); return lateS.chance0(X, stop); }
+      return count(X, stop);
+    }, chance0: count, byBirthday, possible: isFinite(last)};
+    return self;
+  }
+  // the smallest monthly amount that reaches a chance, rounded up to 10; null if none does
+  function amountFor(S, c){
+    if (S.chance(0) >= c) return 0;
+    let lo = 0, hi = 1000;
+    while (S.chance(hi) < c){ lo = hi; hi *= 2; if (hi > 1e9) return null; }
+    while (hi - lo > Math.max(1, hi * 1e-4)){ const mid = (lo + hi) / 2; if (S.chance(mid) >= c) hi = mid; else lo = mid; }
+    // rounding up keeps the promise that this amount reaches the chance
+    const s = hi > 1e5 ? 100 : 10;
+    return Math.ceil(hi / s) * s;
+  }
+  // The sweet spot: where 1% more starts to cost over twice what it did over the first 10% (from 50%, or from what the pot gives alone).
+  function sweetSpot(S, c0){
+    const from = Math.max(0.5, Math.ceil(c0 * 100 + 1e-9) / 100);
+    if (from > 0.85) return {top: true};
+    const X = {}, at = c => { const k = Math.round(c * 1000); if (X[k] === undefined) X[k] = amountFor(S, k / 1000); return X[k]; };
+    const base = (at(from + 0.1) - at(from)) / 10;
+    // measured over 4% at a time, because single possible futures make the line bumpy
+    for (let c = Math.round(from * 100) + 10; c <= 97; c++){
+      if ((at((c + 2) / 100) - at((c - 2) / 100)) / 4 > 2 * base) return {c: c / 100, X: at(c / 100), from};
+    }
+    return {none: true, from};
+  }
+  // chance for stopping at each birthday, and the first one that costs less than STOP_COST (null: every year counts)
+  function stopCurve(S, p, X){
+    const pts = S.byBirthday(X);
+    const full = pts[p.years];
+    let y = null;
+    if (full >= 0.5 && X + (p.two ? p.pX : 0) > 0) y = pts.findIndex(c => full - c < STOP_COST - 1e-9);
+    return {pts, full, y: y === null || y >= p.years ? null : y};
+  }
+  let stress = null;
+  const stressX = () => ui.tryX === null || ui.tryX === undefined ? stress.p.X : ui.tryX;
+  const pc = c => (c > 0.99 && c < 0.9995 ? Math.floor(c * 1000) / 10 : Math.round(c * 100)) + '%';
+  // everything that depends on the plan but not on the amount being tried; also when stopping early costs little, for the rest of the page
+  function setStress(p, R){
+    const goal = hasRetirementGoal(p) && R.nL > 0;
+    if (stress && stress.p.X !== p.X) ui.tryX = null;
+    stress = {p, R, goal};
+    R.m1 = null;
+    if (goal){
+      const S = stress.S = makeStress(R.q, R.nL, 1000);
+      stress.ok = S.possible;
+      if (S.possible){
+        stress.c0 = S.chance(0); stress.now = S.chance(p.X);
+        stress.t = TARGETS.map(c => ({c, X: amountFor(S, c)}));
+        stress.ok = stress.t[0].X !== null;
+      }
+      if (stress.ok){
+        stress.sweet = sweetSpot(S, stress.c0);
+        const top = stress.t[6].X === null ? stress.t[5].X || stress.t[4].X || 1000 : stress.t[6].X;
+        const raw = Math.max(top, p.X, 100) * 1.1, unit = Math.pow(10, Math.floor(Math.log10(raw)));
+        stress.max = Math.ceil(raw / unit * 4) / 4 * unit;
+        stress.curve = [];
+        for (let i = 0; i <= 80; i++){ const x = stress.max * i / 80; stress.curve.push({x, y: S.chance(x) * 100}); }
+        const s = stopCurve(S, p, p.X);
+        if (s.y !== null){
+          R.m1 = s.y * 12;
+          R.early = run(R.q, {stop: R.m1});
+          R.lowEarly = run(R.qLow, {stop: R.m1});
+        }
+      }
+    }
+    renderStress();
+  }
+  function tryAmount(x, typing){ if (!stress || !stress.ok) return; ui.tryX = clamp(x, 0, 1e9); renderStress(typing); }
+  function renderStress(typing){
+    if (!stress) return;
+    const {p, R, S, goal} = stress, on = goal && stress.ok, note = $('stNote');
+    note.hidden = on; $('stBody').hidden = !on;
+    if (!on){ note.textContent = t(goal ? 'st.imp' : 'st.noGoal'); return; }
+    const X = stressX(), same = Math.abs(X - p.X) < 0.5, c = same ? stress.now : S.chance(X), sw = stress.sweet;
+    $('stChance').textContent = pc(c);
+    $('stCap').textContent = t('st.cap', {L: R.L, leave: leaveTxt(p, R.q.H + R.nL), x: money(X)});
+    $('stLbl').textContent = t('st.lbl');
+    if (!typing) $('stNum').value = Math.round(X).toLocaleString('en-GB');
+    const sl = $('stSlide'), unit = Math.pow(10, Math.floor(Math.log10(stress.max)));
+    sl.max = stress.max; sl.step = Math.max(1, unit / 100); sl.value = X;
+    sl.setAttribute('aria-valuetext', money(X) + ', ' + t('st.tip1', {c: pc(c)}));
+    $('stVs').textContent = same ? t('st.same') : t(X > p.X ? 'st.more1' : 'st.less1', {d: money(Math.abs(X - p.X)), a: pc(stress.now), b: pc(c)});
+    $('stUse').hidden = $('stBack').hidden = same;
+    $('stUse').textContent = t('st.use', {x: money(X)});
+
+    // the targets; the last column is what each extra 1% costs since the line before
+    $('stTargets').innerHTML = '<div class="strow sthead">' + ['st.c1', 'st.c2', 'st.c3', 'st.c4'].map(k => '<span>' + esc(t(k)) + '</span>').join('') + '</div>' +
+      stress.t.map((g, i) => {
+        if (g.X === null) return '<div class="strow off"><span>' + pc(g.c) + '</span><span>' + esc(t('notPossible')) + '</span><span>–</span><span>–</span></div>';
+        const d = g.X - p.X, prev = i ? stress.t[i - 1] : null;
+        const each = prev && g.X > 0 && prev.X > 0 ? money((g.X - prev.X) / ((g.c - prev.c) * 100)) : '–';
+        return '<button type="button" class="strow" data-x="' + g.X + '" aria-pressed="' + (Math.abs(g.X - X) < 0.5) + '"><span>' + pc(g.c) + '</span><span>' + (g.X === 0 ? esc(t('st.any')) : money(g.X)) + '</span><span>' +
+          (Math.abs(d) < 0.5 ? esc(t('st.now')) : (d > 0 ? '+' : '−') + money(Math.abs(d))) + '</span><span>' + each + '</span></button>';
+      }).join('');
+
+    $('stSweet').textContent = sw.top ? t('st.sweetTop', {c: pc(stress.c0)}) : (sw.none ? t('st.sweetNone') : t('st.sweet', {x: money(sw.X), c: pc(sw.c)}));
+    $('stRule').textContent = sw.top ? '' : t('st.rule', {a: pc(sw.from), b: pc(sw.from + 0.1)});
+
+    const st = stopCurve(S, p, X);
+    $('h-stopc').textContent = t('st.g2.h', {x: money(X)});
+    let txt;
+    if (X + (p.two ? p.pX : 0) <= 0) txt = t('st.stopZero');
+    else if (st.full < 0.5) txt = t('st.stopLow');
+    else if (st.y === null) txt = t('st.stopNever', {r: p.retire});
+    else {
+      let freed = 0;
+      const partStop = p.two ? R.q.H2 : 0;
+      for (let m = st.y * 12; m < Math.max(R.q.H, partStop); m++){
+        const v = (m < R.q.H ? X * R.q.u[m] : 0) + (m < partStop ? R.q.cP[m] : 0);
+        freed += unitCash ? v * Math.pow(1 + p.infl, (m + 1) / 12) : v;
+      }
+      txt = t(st.y === 0 ? 'st.stopNow' : 'st.stopAt', {a: p.age + st.y, b: pc(st.pts[st.y]), c: pc(st.full), r: p.retire, m: money(freed)});
+    }
+    $('stStop').textContent = txt;
+    $('stStopRule').textContent = t('st.stopRule');
+
+    if (!payChart) return;
+    const C = potChart.$colours, v = [{x: p.X, label: t('st.you'), color: C.stop}];
+    if (sw.X) v.push({x: sw.X, label: t('st.sweetTag'), color: C.s1});
+    if (!same) v.push({x: X, label: t('st.trying'), color: C.s3});
+    payChart.data.datasets[0].data = stress.curve;
+    payChart.data.datasets[1].data = stress.t.filter(g => g.X).map(g => ({x: g.X, y: S.chance(g.X) * 100}));
+    payChart.options.scales.x.min = 0; payChart.options.scales.x.max = stress.max;
+    payChart.$mk = {tagText: C.surface, labelBg: C.bg, vlines: v, hlines: []};
+    payChart.update('none');
+    stopChart.data.datasets[0].data = st.pts.map((y, i) => ({x: p.age + i, y: y * 100}));
+    stopChart.options.scales.x.min = p.age; stopChart.options.scales.x.max = p.retire;
+    stopChart.$mk = {tagText: C.surface, labelBg: C.bg, vlines: st.y === null ? [] : [{x: p.age + st.y, label: t('st.stopTag', {a: p.age + st.y}), color: C.s1}], hlines: []};
+    stopChart.update('none');
   }
 
   /* ---------- retirement ages ---------- */
@@ -932,9 +1040,9 @@
     $('qB').textContent = t('q.b', {a: pct(p.growth - 0.02), c: pct(p.growth)});
     $('payLbl').innerHTML = esc(t(p.two ? 'pay.l2' : 'pay.l1')) + '<span class="hint">' + esc(t('pay.h')) + '</span>';
     const applies = x > 0 && R.m1 !== null, m1 = R.m1;
-    const D1 = applies ? R.keep.pot[H] - R.s3Ret.pot[H] : 0;
+    const D1 = applies ? R.keep.pot[H] - R.early.pot[H] : 0;
     const keep = [['k1b', t('k1', {g: pct(p.growth)})], ['k2b', applies && m1 < H ? t('k2a', {x: mon(p, D1, H), r: p.retire}) : t('k2n')], ['k3b', t('k3')], ['k4b', t('k4')], ['k5b', t('k5')]];
-    const spend = [['s1b', t('s1', {s: pct(p.s1)})], ['s2b', applies && p.raise <= 0 ? t('s2a', {x: mo, c: money(R.acc.co[m1])}) : t('s2n')], ['s3b', t('s3')], ['s4b', t('s4')], ['s5b', t('s5')]];
+    const spend = [['s1b', t('s1', {A: m1 !== null ? ageText(m1, p) : '', s: pct(STOP_COST)})], ['s2b', applies && p.raise <= 0 ? t('s2a', {A: ageText(m1, p), x: mo, c: money(R.keep.co[m1])}) : t('s2n')], ['s3b', t('s3')], ['s4b', t('s4')], ['s5b', t('s5')]];
     const li = arr => arr.map(([b, tx]) => '<li><b>' + esc(t(b)) + '</b>' + esc(tx) + '</li>').join('');
     $('whyKeep').innerHTML = li(keep);
     $('whySpend').innerHTML = li(spend);
@@ -948,19 +1056,18 @@
     let A = 'na';
     if (!applies){ pill('pA', null, '–'); $('aA').textContent = t(x <= 0 ? 'a.nothing' : 'a.s1never'); }
     else if (!hasRetirementGoal(p)){ pill('pA', null, 'p.addSpend'); $('aA').textContent = t('a.addSpend'); }
-    else if (ok(q, R.s3Ret, nL)){ A = 'pass'; pill('pA', 'spend', 'p.spend'); $('aA').textContent = join([t('a.yes', {stop: stopTxt, pot: mon(p, R.s3Ret.pot[H], H), r: p.retire, L}), describe(R.s3Ret)]); }
-    else { A = 'fail'; pill('pA', 'keep', 'p.keep'); $('aA').textContent = join([t('a.no', {stop: stopTxt, pot: mon(p, R.s3Ret.pot[H], H), r: p.retire, need: monNeed(p, R.need, H)}), describe(R.s3Ret)]); }
+    else if (ok(q, R.early, nL)){ A = 'pass'; pill('pA', 'spend', 'p.spend'); $('aA').textContent = join([t('a.yes', {stop: stopTxt, pot: mon(p, R.early.pot[H], H), r: p.retire, L}), describe(R.early)]); }
+    else { A = 'fail'; pill('pA', 'keep', 'p.keep'); $('aA').textContent = join([t('a.no', {stop: stopTxt, pot: mon(p, R.early.pot[H], H), r: p.retire, need: monNeed(p, R.need, H)}), describe(R.early)]); }
 
     let B = 'na';
     if (A !== 'pass'){ pill('pB', null, 'p.notYet'); $('aB').textContent = t('b.wait'); }
     else {
       const lowV = {a: pct(p.growth - 0.02), b: pct(p.growthR - 0.02), c: pct(p.growth), d: pct(p.growthR)};
-      if (ok(R.qLow, R.lowS1, nL)){ B = 'pass'; pill('pB', 'spend', 'p.spend'); $('aB').textContent = t('b.yes', lowV); }
-      else { B = 'fail'; pill('pB', 'keep', 'p.keep'); $('aB').textContent = t('b.no', Object.assign({pot: mon(p, R.lowS1.pot[H], H), r: p.retire, desc: describe(R.lowS1)}, lowV)); }
+      if (ok(R.qLow, R.lowEarly, nL)){ B = 'pass'; pill('pB', 'spend', 'p.spend'); $('aB').textContent = t('b.yes', lowV); }
+      else { B = 'fail'; pill('pB', 'keep', 'p.keep'); $('aB').textContent = t('b.no', Object.assign({pot: mon(p, R.lowEarly.pot[H], H), r: p.retire, desc: describe(R.lowEarly)}, lowV)); }
     }
     if (!applies){ pill('pC', null, '–'); $('aC').textContent = ''; }
-    else if (m1 >= H){ pill('pC', null, 'p.info'); $('aC').textContent = t('c.noRet', {r: p.retire}); }
-    else { pill('pC', null, 'p.info'); $('aC').textContent = t('c.cost', {x: mo, d: dur(H - m1), r: p.retire, m: mon(p, annuity(D1, q.rB, nL), H), L, lump: mon(p, D1, H)}); }
+    else { pill('pC', null, 'p.info'); $('aC').textContent = t('c.cost', {A: ageText(m1, p), x: mo, d: dur(H - m1), r: p.retire, m: mon(p, annuity(D1, q.rB, nL), H), L, lump: mon(p, D1, H)}); }
     let lvl = null;
     if (x <= 0){ pill('pD', null, '–'); $('aD').textContent = ''; }
     else if (p.pay <= 0){ pill('pD', null, 'p.addPay'); $('aD').textContent = t('d.addPay'); }
@@ -994,14 +1101,13 @@
     else if (ans.life === 'yes' || lvl === 'big'){ v = 'spend'; dc = 'var(--s1)'; }
     else if (ans.life === 'no' && lvl === 'small'){ v = 'either'; dc = 'var(--stop)'; }
     $('dHead').textContent = t('v.' + v + '.h');
-    $('dText').textContent = v === 'na' ? t(x <= 0 ? 'a.nothing' : 'v.na.s1') : (t('v.' + v + '.t', {L, x: mo}) + (extra ? (LANG === 'zh' ? '' : ' ') + extra.trim() : ''));
+    $('dText').textContent = v === 'na' ? t(x <= 0 ? 'a.nothing' : 'v.na.s1') : (t('v.' + v + '.t', {L, x: mo}) + (extra ? ' ' + extra.trim() : ''));
     $('decision').style.setProperty('--dc', dc);
   }
 
   function renderMethod(p, R){
     const x = xTotal(p);
     $('mInfl').textContent = (p.infl > 0 && x > 0 && p.raise <= 0) ? t('m.infl', {x: money(x), y: money(x / Math.pow(1 + p.infl, 10))}) : (p.infl === 0 ? t('m.zero') : '');
-    $('mNow').textContent = x > 0 && R.acc.co[0] > 0 ? t('m.now', {g: money(R.acc.gr[0]), c: money(R.acc.co[0]), s: pct(R.share[0])}) : '';
   }
 
 
@@ -1285,7 +1391,7 @@
     const wrap = document.createElement('div');
     wrap.style.cssText = 'position:fixed;left:-12000px;top:0;width:' + (short ? 720 : 1600) + 'px;padding:24px 28px 28px;background:' + bg + ';';
     const head = document.createElement('div');
-    const date = '<p class="note" style="margin:6px 0 0">' + esc(t('pdf.date', {d: new Date().toLocaleDateString(HTML_LANG[LANG] || 'en-GB', {day: 'numeric', month: 'long', year: 'numeric'})})) + '</p>';
+    const date = '<p class="note" style="margin:6px 0 0">' + esc(t('pdf.date', {d: new Date().toLocaleDateString('en-GB', {day: 'numeric', month: 'long', year: 'numeric'})})) + '</p>';
     if (short) head.innerHTML = '<div class="hero">' + document.querySelector('.hero').innerHTML + '</div>' + date + '<p class="heads" style="margin:10px 0 0">' + esc(t('heads')) + '</p>';
     else {
       head.style.cssText = 'display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:40px;align-items:center;';
@@ -1477,7 +1583,7 @@
       // what to invest is never shared; amounts can be left out of the image
       [t('fl.need'), t('fl.now', {x: money(p.X)}), !goal ? '–' : (R.payL === null ? t('notPossible') : money(R.payL)), 'privrow'],
       [t('fl.coast'), '', !goal ? '–' : (R.coast !== null ? capFirst(ageText(R.coast, p)) : t('fl.notYet'))],
-      [t('fl.s1'), '', (X > 0 && R.m1 !== null) ? capFirst(ageText(R.m1, p)) : t('never')],
+      (goal && X > 0) ? [t('fl.stop'), '', lastChance === null ? '…' : (R.m1 !== null ? capFirst(ageText(R.m1, p)) : t('fl.stopNo', {r: p.retire}))] : null,
       R.forever ? null : [t('fl.left', {L}), '', !goal ? '–' : (goneBy(R, R.keep) ? t('goneAt', {a: ageAt(R.keep.out, p)}) : mon(p, R.keep.pot[end], end)), 'amtrow']
     ].filter(Boolean);
     $('smFuture').innerHTML = rowsF.map(([a, b, c, cls]) => '<div class="rrow' + (cls ? ' ' + cls : '') + '"><span>' + esc(a) + (b ? '<span class="kvsub">' + esc(b) + '</span>' : '') + '</span><span>' + esc(c) + '</span></div>').join('');
@@ -1685,7 +1791,7 @@
   };
   function showTab(tab){
     ui.tab = tab; applyTab(); saveAll(); scheduleImage();
-    if (tab === 'det') [potChart, shareChart, retChart, mcChart].forEach(c => c && c.resize());
+    if (tab === 'det') [potChart, retChart, mcChart, payChart, stopChart].forEach(c => c && c.resize());
     const top = $('tabCalc').getBoundingClientRect().top + window.scrollY - 12;
     if (window.scrollY > top) window.scrollTo({top, behavior: 'smooth'});
   }
@@ -1708,8 +1814,7 @@
       a: money(xTotal(p)), b: String(p.retire), c: goal ? money(p.spend) : t('none'),
       d: mon(p, R.keep.pot[H], H), e: goal ? lastsTxt(R.keep, q) : '–',
       f: withMC ? t('pl.chance', {p: Math.round(monteCarlo(q, R.nL, 300, false).chance * 100) + '%', L}) : '…',
-      g: !goal ? '–' : (() => { const v = payToLast(q, R.nL); return v === null ? t('notPossible') : money(v); })(),
-      h: (xTotal(p) > 0 && R.m1 !== null) ? capFirst(ageText(R.m1, p)) : t('never')
+      g: !goal ? '–' : (() => { const v = payToLast(q, R.nL); return v === null ? t('notPossible') : money(v); })()
     }; } finally { inForever = was; }
   }
   function renderPlans(withMC){
@@ -1717,7 +1822,7 @@
     const cols = [plans.A, plans.B, Object.assign(readRaw(), {__live: ui.live})];
     cols.forEach((raw, i) => {
       const s = raw ? planSummary(raw, withMC) : null;
-      'abcdefgh'.split('').forEach(k => $('pl' + i + k).textContent = s ? s[k] : '–');
+      'abcdefg'.split('').forEach(k => $('pl' + i + k).textContent = s ? s[k] : '–');
     });
     $('loadA').disabled = !plans.A; $('loadB').disabled = !plans.B;
   }
@@ -1730,7 +1835,7 @@
     window.scrollTo({top: 0, behavior: 'smooth'});
   }
   /* ---------- charts ---------- */
-  let potChart = null, shareChart = null, retChart = null, mcChart = null;
+  let potChart = null, retChart = null, mcChart = null, payChart = null, stopChart = null;
   function css(n){ return getComputedStyle(document.documentElement).getPropertyValue(n).trim(); }
   function colours(){
     return {bg: css('--bg'), ink: css('--ink'), muted: css('--muted'), grid: css('--grid'), line: css('--line'), surface: css('--surface'),
@@ -1783,7 +1888,7 @@
   let state = null;
   const ageTitle = x => { const yr = Math.round(x); return t((state && yr === state.p.age) ? 'ch.today' : 'ch.ageN', {a: yr}); };
   function buildCharts(){
-    [potChart, shareChart, retChart, mcChart].forEach(c => c && c.destroy());
+    [potChart, retChart, mcChart, payChart, stopChart].forEach(c => c && c.destroy());
     const C = colours();
     Chart.defaults.font.family = FONT; Chart.defaults.font.size = 12; Chart.defaults.color = C.muted;
     const tip = {backgroundColor: C.ink, titleColor: C.surface, bodyColor: C.surface, borderWidth: 0, padding: 10, cornerRadius: 8, displayColors: false, titleFont: {weight: '600'}};
@@ -1799,11 +1904,6 @@
         filter: it => it.raw && it.raw.y != null && !(it.datasetIndex === 1 && state && it.raw.x <= state.p.age + state.R.N),
         callbacks: {title: items => items.length ? ageTitle(items[0].raw.x) : '', label: it => (it.datasetIndex === 0 ? t('keepPaying') : stopName()) + t('colon') + money(it.raw.y)}})}}),
       plugins: [markerPlugin]});
-    const shareDs = line('Your share', C.keep); shareDs.fill = 'origin'; shareDs.backgroundColor = C.keepFill;
-    shareChart = new Chart($('shareChart'), {type: 'line', data: {datasets: [shareDs]},
-      options: Object.assign(base(), {scales: {x: xScale(), y: {min: 0, max: 100, grid: {color: C.grid}, border: {display: false}, ticks: {color: C.muted, stepSize: 25, callback: v => v + '%'}}},
-        plugins: {legend: {display: false}, tooltip: Object.assign({}, tip, {callbacks: {title: items => items.length ? ageTitle(items[0].raw.x) : '', label: it => t('ch.share') + t('colon') + pct(it.raw.y / 100)}})}}),
-      plugins: [markerPlugin]});
     retChart = new Chart($('retChart'), {type: 'line', data: {datasets: [line('Keep paying in', C.keep), line('Stopped', C.stop, [6, 5], 2)]},
       options: Object.assign(base(), {scales: {x: xScale(), y: moneyY()}, plugins: {legend: {display: false}, tooltip: Object.assign({}, tip, {
         callbacks: {title: items => items.length ? ageTitle(items[0].raw.x) : '', label: it => (it.datasetIndex === 0 ? t('keepPaying') : stopName()) + t('colon') + money(it.raw.y)}})}}),
@@ -1814,16 +1914,31 @@
       options: Object.assign(base(), {scales: {x: xScale(), y: moneyY()}, plugins: {legend: {display: false}, tooltip: Object.assign({}, tip, {
         callbacks: {title: items => items.length ? ageTitle(items[0].raw.x) : '', label: it => t(['ch.good', 'ch.poor', 'run.typ', 'steady'][it.datasetIndex]) + t('colon') + money(it.raw.y)}})}}),
       plugins: [markerPlugin]});
+    // stress test: the chance for each monthly amount, and for each age you stop at
+    // a little room above 100% for the tags
+    const pctY = () => ({min: 0, max: 122, grid: {color: C.grid}, border: {display: false}, ticks: {color: C.muted, stepSize: 25, includeBounds: false, callback: v => v + '%'}});
+    const dots = {label: 'Points', data: [], showLine: false, borderColor: C.bg, borderWidth: 2, pointRadius: 5, pointHoverRadius: 6, pointHitRadius: 0, pointBackgroundColor: C.keep};
+    const near = () => ({mode: 'index', axis: 'x', intersect: false});
+    const only0 = it => it.datasetIndex === 0, chanceLabel = it => t('st.tip1', {c: Math.round(it.raw.y) + '%'});
+    const xM = xScale(); xM.title.text = t('st.xaxis'); xM.ticks = {color: C.muted, maxTicksLimit: 6, callback: v => compact(v)};
+    payChart = new Chart($('payChart'), {type: 'line', data: {datasets: [line('Chance', C.keep), dots]},
+      options: Object.assign(base(), {interaction: near(), scales: {x: xM, y: pctY()}, plugins: {legend: {display: false}, tooltip: Object.assign({}, tip, {filter: only0,
+        callbacks: {title: items => items.length ? money(items[0].raw.x) : '', label: chanceLabel}})}}),
+      plugins: [markerPlugin]});
+    const xS = xScale(); xS.title.text = t('st.xaxis2');
+    stopChart = new Chart($('stopChart'), {type: 'line', data: {datasets: [line('Chance', C.keep)]},
+      options: Object.assign(base(), {scales: {x: xS, y: pctY()}, plugins: {legend: {display: false}, tooltip: Object.assign({}, tip, {
+        callbacks: {title: items => items.length ? t('st.tip2', {a: items[0].raw.x}) : '', label: chanceLabel}})}}),
+      plugins: [markerPlugin]});
     potChart.$colours = C;
   }
   function updateCharts(p, R){
     const q = R.q, C = potChart.$colours, H = q.H, N = R.N, end = H + R.nL;
-    const keep = [], stop = [], share = [];
+    const keep = [], stop = [];
     for (let y = 0; y <= p.years; y++){
       const m = y * 12, a = p.age + y;
       keep.push({x: a, y: dsp(p, R.keep.pot[m], m)});
       stop.push({x: a, y: y < N ? null : dsp(p, R.stopRes.pot[m], m)});
-      share.push({x: a, y: R.share[m] * 100});
     }
     potChart.data.datasets[0].data = keep;
     potChart.data.datasets[1].data = N >= p.years ? [] : stop;
@@ -1831,23 +1946,10 @@
     const needD = dsp(p, R.need, H), showNeed = hasRetirementGoal(p) && isFinite(needD);
     potChart.options.scales.y.suggestedMax = showNeed ? needD : undefined;
     const at = m => p.age + m / 12, v = [];
-    if (xTotal(p) > 0){
-      if (R.m1 !== null && R.m1 <= H) v.push({x: at(R.m1), label: '1', color: C.s1});
-      if (R.m2 !== null && R.m2 <= H) v.push({x: at(R.m2), label: '2', color: C.s2});
-      if (R.m3 !== null && R.m3 <= H && R.m3 !== R.m1) v.push({x: at(R.m3), label: '3', color: C.s3});
-    }
     if (hasRetirementGoal(p) && R.coast !== null) v.push({x: at(R.coast), label: t('coast.tag'), color: C.coast});
     potChart.$mk = {tagText: C.surface, labelBg: C.bg, vlines: v,
       hlines: showNeed ? [{y: needD, color: C.coast, label: t('ch.needed', {r: p.retire, L: R.L}), dash: [2, 4]}] : []};
     potChart.update('none');
-
-    shareChart.data.datasets[0].data = share;
-    shareChart.options.scales.x.min = p.age; shareChart.options.scales.x.max = p.retire;
-    shareChart.$mk = {tagText: C.surface, labelBg: C.bg, vlines: [], hlines: [
-      {y: 50, color: C.muted, label: t('ch.overtake'), dash: [2, 4]},
-      {y: p.s1 * 100, color: C.s1, label: t('ch.sc', {n: 1, p: pct(p.s1)})},
-      {y: p.s2 * 100, color: C.s2, label: t('ch.sc', {n: 2, p: pct(p.s2)})}]};
-    shareChart.update('none');
 
     const rk = [], rs = [];
     for (let y = 0; y <= R.chartL - p.retire; y++){ const m = H + y * 12; rk.push({x: p.retire + y, y: dsp(p, R.keep.pot[m], m)}); rs.push({x: p.retire + y, y: dsp(p, R.stopRes.pot[m], m)}); }
@@ -1881,7 +1983,6 @@
     const msgs = [];
     if (p.badRetire) msgs.push(t('msg.retire'));
     if (p.badPartner) msgs.push(t('msg.partner'));
-    if (p.s2 >= p.s1) msgs.push(t('msg.lines'));
     if (p.yld > p.growthR) msgs.push(t('msg.yield'));
     $('msg').textContent = join(msgs);
 
@@ -1910,13 +2011,14 @@
     renderSummary(p, R);
     if (potChart) updateCharts(p, R);
     $('mcBusy').textContent = t('busy');
-    $('mcFix').textContent = '';
     lastQuest = undefined;
     lifeAt = null; nextHelp = null;
     clearTimeout(asyncTimer);
     asyncTimer = setTimeout(() => {
       const mcRes = monteCarlo(R.q, R.nL, 1000, true);
       renderMC(p, R, mcRes);
+      setStress(p, R);
+      renderDecision(p, R);
       lastChance = hasRetirementGoal(p) ? mcRes.chance : null;
       lastMC = hasRetirementGoal(p) ? mcRes : null;
       let fsNow = null;
@@ -1942,7 +2044,6 @@
       R.ages.forEach((a, i) => { if (a) $('ag' + i + 'e').textContent = hasRetirementGoal(p) ? Math.round(monteCarlo(a.q, a.nL, 300, false).chance * 100) + '%' : '–'; });
       renderPlans(true);
       setTimeout(() => {
-        renderRainyFix(p, R, mcRes);
         lastQuest = null;
         if (hasRetirementGoal(p) && ok(R.q, R.keep, R.nL)){
           const thr = mcRes.chance < 0.75 ? 0.75 : ((mcRes.chance < 0.99 || !ok(R.q, R.shock, R.nL)) ? 0.99 : null);
@@ -1960,7 +2061,6 @@
   buildExtras();
   DEFAULTS = defaults();
   loadAll();
-  LANG = ui.lang;
   applyStatic();
   const applyLook = () => {
     document.documentElement.dataset.look = ui.look;
@@ -1968,7 +2068,7 @@
   };
   applyLook();
   applyTab();
-  if (window.Chart){ try { buildCharts(); } catch(e){ potChart = shareChart = retChart = mcChart = null; } }
+  if (window.Chart){ try { buildCharts(); } catch(e){ potChart = retChart = mcChart = payChart = stopChart = null; } }
   if (!potChart) document.querySelectorAll('.chart').forEach(el => { el.hidden = true; });
   document.addEventListener('input', e => { if (e.target.matches('[data-save]')) render(); });
   document.addEventListener('change', e => { if (e.target.matches('select[data-save], input[type=checkbox][data-save]')) render(); });
@@ -1982,16 +2082,18 @@
   });
   $('stop').addEventListener('input', () => { ui.touched = true; ui.stopAge = +$('stop').value; render(); });
   $('live').addEventListener('input', () => { ui.live = +$('live').value; ui.liveSet = true; render(); });
-  $('langSeg').addEventListener('click', e => {
-    const b = e.target.closest('button'); if (!b || !I18N[b.dataset.v]) return;
-    ui.lang = LANG = b.dataset.v; applyStatic();
-    if (window.Chart && potChart) buildCharts();
-    render();
-  });
   $('lvFuture').closest('details').addEventListener('toggle', e => { if (e.target.open) startHow(); });
   $('tabCalc').addEventListener('click', () => showTab('calc'));
   $('tabDet').addEventListener('click', () => showTab('det'));
   $('tabSum').addEventListener('click', () => showTab('sum'));
+  // stress test: drag, type or tap a target to try an amount; only “Use” changes the plan
+  $('stSlide').addEventListener('input', () => tryAmount(+$('stSlide').value));
+  $('stNum').addEventListener('input', () => { const v = parseFloat($('stNum').value.replace(/[^0-9.]/g, '')); if (isFinite(v)) tryAmount(v, true); });
+  $('stNum').addEventListener('blur', () => renderStress());
+  $('stTargets').addEventListener('click', e => { const b = e.target.closest('button[data-x]'); if (b) tryAmount(+b.dataset.x); });
+  $('stBack').addEventListener('click', () => { ui.tryX = null; renderStress(); });
+  $('stUse').addEventListener('click', () => { const v = Math.round(stressX()); ui.tryX = null; $('monthly').value = v.toLocaleString('en-GB'); render(); });
+  $('goStress').addEventListener('click', () => { showTab('det'); $('s-mkt').scrollIntoView(); });
   $('goCalc').addEventListener('click', () => showTab('calc'));
   $('imgBtn').addEventListener('click', saveImage);
   $('imgShortBtn').addEventListener('click', saveShort);
@@ -2040,6 +2142,6 @@
   const mq = window.matchMedia ? matchMedia('(prefers-color-scheme: dark)') : null;
   if (mq && mq.addEventListener) mq.addEventListener('change', rebuild);
   new MutationObserver(rebuild).observe(document.documentElement, {attributes: true, attributeFilter: ['data-look']});
-  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { [potChart, shareChart, retChart, mcChart].forEach(c => c && c.update('none')); });
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { [potChart, retChart, mcChart, payChart, stopChart].forEach(c => c && c.update('none')); });
   render();
 })();

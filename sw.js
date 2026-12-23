@@ -1,12 +1,23 @@
-// Will My Money Be Enough? has moved into the Money Tracking app. This replaces the old offline worker:
-// it deletes the old app's offline copy, removes itself and reloads open pages, so people who installed
-// the old app see the moving notice instead of a stale copy. Only this app's caches are touched,
-// because Money Tracking lives on the same site.
-self.addEventListener('install', () => self.skipWaiting());
+// Offline support for the hosted page (GitHub Pages and the like); never used inside claude.ai.
+// Network first: online you always get the newest version, offline you get the last one you saw.
+// Bump VERSION to drop old caches. Money Tracking lives on the same site, so only touch this app's own caches (wmmbe-).
+const VERSION = 'wmmbe-v2';
+const CORE = ['./', 'index.html', 'css/styles.css', 'js/app.js', 'js/icons.js', 'js/i18n/en.js',
+  'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
+const cached = req => caches.open(VERSION).then(c => c.match(req));
+
+self.addEventListener('install', e => {
+  e.waitUntil(caches.open(VERSION).then(c => c.addAll(CORE)).then(() => self.skipWaiting()));
+});
 self.addEventListener('activate', e => {
-  e.waitUntil(caches.keys()
-    .then(keys => Promise.all(keys.filter(k => k.indexOf('wmmbe-') === 0).map(k => caches.delete(k))))
-    .then(() => self.registration.unregister())
-    .then(() => self.clients.matchAll({type: 'window'}))
-    .then(list => list.forEach(c => c.navigate(c.url))));
+  e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k.indexOf('wmmbe-') === 0 && k !== VERSION).map(k => caches.delete(k)))).then(() => self.clients.claim()));
+});
+self.addEventListener('fetch', e => {
+  const req = e.request;
+  if (req.method !== 'GET') return;
+  e.respondWith(fetch(req).then(res => {
+    // keep a copy of the page, its files, the chart library and the font for offline use
+    if (res && (res.ok || res.type === 'opaque')){ const copy = res.clone(); caches.open(VERSION).then(c => c.put(req, copy)); }
+    return res;
+  }).catch(() => cached(req).then(hit => hit || (req.mode === 'navigate' ? cached('index.html') : Response.error()))));
 });
