@@ -1,7 +1,7 @@
 {
   "name": "Will My Money Be Enough?",
   "short_name": "Money Enough?",
-  "description": "A friendly, gamified retirement and money-health planner in English, Thai and Chinese.",
+  "description": "A friendly, gamified retirement and money-health planner.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

@@ -1,10 +1,10 @@
-// Opens the page in a headless browser, switches through every language and all three tabs, with the live-to
+// Opens the page in a headless browser, switches through all three tabs, with the live-to
 // slider at 100 and at "Keep going forever", checks the answer-everything rule, the God Emperor and an urgent problem,
 // and fails on script errors or untranslated keys. Run with: npm test
 import { chromium } from 'playwright';
 import { fileURLToPath } from 'node:url';
 
-const url = new URL('../legacy.html', import.meta.url).href;
+const url = new URL('../index.html', import.meta.url).href;
 const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
 const errors = [];
@@ -55,16 +55,49 @@ if (await rpgName() === await page.evaluate(() => MMA.i18n.en['adv.unknown'])) f
 for (const live of [100, 121]) {
   await setLive(live);
   await page.waitForTimeout(2500);
-  for (const lang of ['en', 'th', 'zh']) {
-    await page.click(`#langSeg button[data-v=${lang}]`);
-    for (const tab of ['tabCalc', 'tabDet', 'tabSum']) {
-      await page.click('#' + tab);
-      await page.waitForTimeout(600);
-      await checkText(`${lang}/${tab}/live ${live === 121 ? 'forever' : live}`);
-    }
+  for (const tab of ['tabCalc', 'tabDet', 'tabSum']) {
+    await page.click('#' + tab);
+    await page.waitForTimeout(600);
+    await checkText(`${tab}/live ${live === 121 ? 'forever' : live}`);
   }
 }
-await page.click('#langSeg button[data-v=en]');
+
+// the stress test: every target really reaches its chance on the page, trying one leaves the plan alone, and “Use” changes it
+await setLive(100);
+await page.waitForTimeout(2500);
+await page.click('#tabSum');
+await page.click('#goStress');
+if (!(await page.evaluate(() => !document.getElementById('pageDet').hidden))) fail('“Improve my chance” did not open the stress test');
+{
+  const val = id => page.evaluate(id => document.getElementById(id).value, id), text = id => page.evaluate(id => document.getElementById(id).textContent, id);
+  const plan = await val('monthly');
+  const rows = await page.evaluate(() => [...document.querySelectorAll('#stTargets button')].map(b => [b.children[0].textContent, +b.dataset.x]));
+  if (rows.map(r => r[0]).join() !== '50%,60%,70%,80%,90%,95%,99%') fail(`the targets should run from 50% to 99% (got ${rows.map(r => r[0])})`);
+  if (rows.some((r, i) => i && r[1] < rows[i - 1][1])) fail('a higher chance should never cost less');
+  for (const [c, x] of rows) {
+    await page.click(`#stTargets button[data-x="${x}"]`);
+    const got = parseFloat(await text('stChance'));
+    if (got < parseFloat(c) || got > parseFloat(c) + 1.5) fail(`investing ${x} should give about ${c}, got ${got}%`);
+  }
+  if (await val('monthly') !== plan) fail('trying an amount changed the plan');
+  await page.click('#stBack');
+  if ((await val('stNum')) !== plan) fail('“Back to my plan” did not go back');
+  await page.fill('#stNum', '2,500');
+  if (await val('stNum') !== '2,500') fail('typing an amount was interrupted');
+  const tried = await text('stChance');
+  await page.click('#stUse');
+  await page.waitForTimeout(3000);
+  if (await val('monthly') !== '2,500') fail('“Use” did not change the plan');
+  // the market test on the Result tab must agree with the stress test
+  const sum = await page.evaluate(() => [...document.querySelectorAll('#smFuture .rrow')].map(r => r.textContent).find(x => x.startsWith(MMA.i18n.en['fl.chance'])));
+  if (!sum.endsWith(tried)) fail(`the Result tab (${sum}) disagrees with the stress test (${tried})`);
+  await page.click('#tabCalc');
+  await page.fill('#spend', '');
+  await page.waitForTimeout(1500);
+  if (!(await page.evaluate(() => document.getElementById('stBody').hidden))) fail('without spending after retirement there is nothing to stress test');
+  await page.fill('#spend', '1,500');
+  await page.waitForTimeout(2500);
+}
 
 // the God Emperor: everything healthy and a pot that never shrinks, even at 5 times the spending
 await page.click('#tabCalc');
