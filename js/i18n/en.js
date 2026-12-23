@@ -1124,4 +1124,5 @@ MMA.i18n.en = {
   'mv.27': 'You could teach this. One last bit of shine to go.',
   'mv.28': 'You’ve reached the crown. Look how far you came.',
   'mv.29': 'There’s nothing above this. Go and enjoy the view.',
+  'm.exp.sure': 'Your most expensive debt costs {r} a year. The growth you hope for isn’t certain, but this cost is, so clear the debt first.',
 };

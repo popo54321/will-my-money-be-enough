@@ -145,3 +145,4 @@ input[type=range]::-moz-range-track{height:10px;border-radius:5px;border:1px sol
 .real{margin:12px 0;padding:10px 14px;border-radius:14px;background:var(--bg);border:1px solid var(--line);font-size:.95rem;font-weight:600;text-align:left;} .real:empty{display:none;}
 .big .strip strong{margin-left:auto;padding-right:8px;}
 .cheerup{margin:12px 0 0;font-size:1.08rem;font-weight:800;line-height:1.35;color:var(--keep-ink);} .cheerup:empty{display:none;}
+.tile.dash b{white-space:normal;overflow:visible;} .tile.dash b small{display:inline-block;}

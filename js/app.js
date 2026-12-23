@@ -1451,8 +1451,9 @@
       else if (CD > 0 && O - CD <= 0) today.push(setCheck('Other', 'good', t('m.other.carOnly', {c: money(CD)})));
       else { const n = (O - CD) / I; today.push(setCheck('Other', n <= 3 ? 'good' : (n <= 12 ? 'ok' : 'bad'), CD > 0 ? t('m.other.tCar', {x: money(O), c: money(CD), n: Math.round(n * 10) / 10}) : t('m.other.t', {x: money(O), n: Math.round(n * 10) / 10}))); }
       // interest above the growth needs attention; at credit-card rates (15% or more) it's urgent
-      const dear = rate / 100 > p.growth;
-      today.push(setCheck('Exp', dear ? 'bad' : 'good', join([t(dear ? 'm.exp.bad' : 'm.exp.good', {r: pct(rate / 100), g: pct(p.growth)}), dear && rate >= 15 ? t('m.exp.u') : '', O > 0 && DP > 0 && O * rate / 1200 > DP ? t('m.exp.grow', {a: money(O * rate / 1200), b: money(DP)}) : '']), true, rate >= 15 ? 3 : 2));
+      // debt at 10% or more always counts as dear, however fast someone hopes their savings grow
+      const dear = rate >= 10 || rate / 100 > p.growth;
+      today.push(setCheck('Exp', dear ? 'bad' : 'good', join([t(dear ? (rate / 100 > p.growth ? 'm.exp.bad' : 'm.exp.sure') : 'm.exp.good', {r: pct(rate / 100), g: pct(p.growth)}), dear && rate >= 15 ? t('m.exp.u') : '', O > 0 && DP > 0 && O * rate / 1200 > DP ? t('m.exp.grow', {a: money(O * rate / 1200), b: money(DP)}) : '']), true, rate >= 15 ? 3 : 2));
     }
 
     // ---- today vs tomorrow ----
@@ -1609,7 +1610,7 @@
     const wt = weights(ITEMS), all = wt[3].concat(wt[2], wt[1]), bads = all.slice(0, 3).map(i => i.key);
     $('startHere').hidden = all.length < 2;
     $('startList').innerHTML = bads.map(k => { const row = $('rw' + k); return '<li><button type="button" class="linkbtn" data-fix="' + k + '">' + esc(row ? row.querySelector('.q').textContent : k) + '</button></li>'; }).join('');
-    return Object.assign({DP, I, S, dear: O > 0 && rate / 100 > p.growth ? rate : 0, grows: O > 0 && DP > 0 && O * rate / 1200 > DP, fs, missing, cnt, gap, left, steadyOk}, adv);
+    return Object.assign({DP, I, S, dear: O > 0 && (rate >= 10 || rate / 100 > p.growth) ? rate : 0, grows: O > 0 && DP > 0 && O * rate / 1200 > DP, fs, missing, cnt, gap, left, steadyOk}, adv);
   }
   // three tabs: My plan (your numbers and the answer), My details (every question) and Quests (your adventurer)
   const TABS = {plan: ['pagePlan', 'tabPlan'], det: ['pageDet', 'tabDet'], q: ['pageQ', 'tabQ']};
