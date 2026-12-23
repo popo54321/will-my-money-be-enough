@@ -3,7 +3,9 @@
 // g/v: until you stop work. g2/v2: afterwards, when most choices assume a calmer mix. k: which kind, for how parts move together.
 // Checked December 2026. Sources: Bank of Thailand deposit rates (Jul 2026); AIMC fund averages (May 2026); NYU Stern
 // "Historical returns" 1928-2025 (S&P 500 10.0%, US 10-year 4.5%, gold 5.6%); MSCI ACWI factsheet Nov 2026 (7.2% since Dec 2000);
-// J.P. Morgan 2026 long-term assumptions; UBS Yearbook 2026; Nareit REITWatch Jan 2026; SimianX for the SET and Bitcoin by year.
+// J.P. Morgan 2026 long-term assumptions; UBS Yearbook 2026; Nareit REITWatch Jan 2026; 
+// Stock Exchange of Thailand research (total return 12.08% a year since 2002, reported May 2023 by Thansettakij; we assume far less because that
+// starts from a low point); BlackRock/iShares Bitcoin by year 2015-2024 (+36, +120, +1375, -74, +95, +305, +60, -64, +157, +120%).
 // Bitcoin: its short history can't support a growth guess, so none is assumed; only its swings are.
 (function(){
   'use strict';

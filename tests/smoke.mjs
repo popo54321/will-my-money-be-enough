@@ -42,7 +42,7 @@ const walks = {
     await g.click('#carryOn'); await g.click('#setGo'); if (!(await g.text('#qErr'))) g.fail('open questions were skipped');
     await g.fill('#sIncome', '5,000'); await g.fill('#sCash', '20,000'); await g.waitForTimeout(100); await g.click('#setGo'); await chips(g, LIFE); await g.click('#setGo'); await chips(g, INS); await g.click('#setGo');
     await g.fill('#rvName', 'Beach house'); if (!/Level 17/.test(await g.text('#setup'))) g.fail('expected level 17, got ' + await g.text('#setup'));
-    if (!/the crown is yours/.test(await g.text('#setup'))) g.fail('no encouragement for the level'); if (!/You have 10,000 saved and add 1,500 a month/.test(await g.text('#setup'))) g.fail('the reveal doesn’t show their real numbers'); await g.click('#rvQ'); await g.waitForTimeout(1500); await g.clean('quests');
+    if (!/nearly at the top/.test(await g.text('#setup'))) g.fail('no encouragement for the level'); if (!/You have 10,000 saved and add 1,500 a month/.test(await g.text('#setup'))) g.fail('the reveal doesn’t show their real numbers'); await g.click('#rvQ'); await g.waitForTimeout(1500); await g.clean('quests');
     if (await g.locator('#rankGrid .rk').count() !== 30) g.fail('there should be 30 adventurers');
     // trying a change leaves the plan alone until it's kept
     await g.click('#tabPlan'); await g.click('[data-ed=X]'); await g.click('[data-tg="0.8"]'); await g.until(() => /Level \d+ →/.test(document.getElementById('edChg').textContent));
@@ -58,7 +58,7 @@ const walks = {
   },
   async 'weak plan'() {
     const g = await open('weak plan'); await setup(g, { age: '45', now: '1500', later: 'same', saved: '3000', place: 'mix', add: '200' });
-    if (!/You’ve started/.test(await g.text('#answer'))) g.fail('a weak plan should start with what’s covered'); if (!/under 0.1%/.test(await g.text('#answer'))) g.fail('the real chance has to stay visible');
+    if (!/So far your money covers/.test(await g.text('#answer'))) g.fail('a weak plan should start with what’s covered'); if (!/under 0.1%/.test(await g.text('#answer'))) g.fail('the real chance has to stay visible');
     await g.until(() => document.querySelector('[data-way]')); await g.clean('weak plan'); await g.click('[data-way="0"]'); await g.waitForTimeout(300);
     if (!/→/.test(await g.text('#tryBar'))) g.fail('trying a step showed nothing'); await g.click('[data-back]'); await g.click('#tabQ'); await g.waitForTimeout(300); if (!/Quests you can finish/.test(await g.text('#smallQuests'))) g.fail('no small quests');
   },
@@ -85,7 +85,7 @@ const walks = {
     await g.click('[data-pane=pSure]'); await g.until(() => /Bitcoin/.test((document.getElementById('spParts') || {}).innerText || '')); if (!/Adding stops at 1 unit/.test(await g.text('#spParts'))) g.fail('the stop rule isn’t explained'); await g.clean('each place'); await g.click('#sheetX');
     // most of what's added goes into Bitcoin: the warning has to show even if today's pot is elsewhere
     await g.click('[data-ed=place]'); await g.click('#sheetIn [data-ed=split]'); await pick(0, 'p', 'bank'); await fill(0, 'a', '20000'); await fill(0, 'm', '0'); await fill(1, 'a', '0'); await fill(1, 'm', '1500'); await pick(1, 'rk', ''); await g.click('#spSave'); await g.waitForTimeout(400);
-    if (!/Don’t rely on it alone/.test(await g.text('#answer'))) g.fail('no Bitcoin warning'); await g.click('[data-use]'); await g.waitForTimeout(400);
+    if (!/fallen by more than half in a single year/.test(await g.text('#answer'))) g.fail('no Bitcoin warning'); await g.click('[data-use]'); await g.waitForTimeout(400);
     // a partner's savings are spread like what's held now, not like the monthly amounts
     await g.click('#tabDet'); await g.evaluate(() => { const s = document.getElementById('two'); s.checked = true; for (const [k, v] of Object.entries({ pAge: '30', pRetire: '60', pStart: '20,000', pMonthly: '0' })) document.getElementById(k).value = v; s.dispatchEvent(new Event('input', { bubbles: true })); }); await g.click('#tabPlan'); await g.waitForTimeout(400); await g.click('[data-pane=pSure]'); await g.until(() => /Left in the bank/.test((document.getElementById('spParts') || {}).innerText || ''));
     const bank = parseInt((await g.text('#spParts .ptr')).match(/Middle\s*([\d,]+)/)[1].replace(/,/g, ''), 10); if (!(bank > 50000 && bank < 58000)) g.fail('40,000 in the bank should be about 54,000 by 60, got ' + bank);
@@ -93,7 +93,7 @@ const walks = {
   async 'numbers from the old version'() {
     const g = await open('numbers from the old version', '', () => { if (!localStorage['paying-in-stop-v4']) localStorage['paying-in-stop-v4'] = JSON.stringify({ raw: { start: '25,000', monthly: '900', age: '35', retire: '62', spend: '1,200', growth: '7', growth2: '5', infl: '3', vol1: '15', vol2: '10', fall: '30', s1: '25', nInc: 1, in1Amt: '300', in1From: '67' }, ui: { tab: 'sum', live: 90, liveSet: true, lang: 'th' } }); });
     if (await g.locator('#setup').isVisible()) g.fail('old numbers should skip the questions'); if (!/25,000/.test(await g.text('#tiles')) || !/My own %/.test(await g.text('#tiles'))) g.fail('old numbers were changed'); if (!/300 a month from 67/.test(await g.text('#added'))) g.fail('the pension is missing');
-    await g.click('[data-ed=start]'); await g.fill('#stIn', '26,000'); await g.click('#stSave'); await g.waitForTimeout(300); if (!/1,000 further/.test(await g.text('#done'))) g.fail('no word on the new savings'); await g.click('#undoBtn'); await g.waitForTimeout(200); if (await g.inputValue('#start') !== '25,000') g.fail('undo didn’t undo');
+    await g.click('[data-ed=start]'); await g.fill('#stIn', '26,000'); await g.click('#stSave'); await g.waitForTimeout(300); if (!/1,000 more than last time/.test(await g.text('#done'))) g.fail('no word on the new savings'); await g.click('#undoBtn'); await g.waitForTimeout(200); if (await g.inputValue('#start') !== '25,000') g.fail('undo didn’t undo');
     // a cost the money can't cover counts as running out, on both kinds of sums
     await g.evaluate(() => { const s = document.getElementById('on1Amt'); s.value = '9,000,000'; document.getElementById('on1Age').value = '45'; s.dispatchEvent(new Event('input', { bubbles: true })); }); await g.waitForTimeout(400); if (!/under 0.1%/.test(await g.text('#answer'))) g.fail('a cost that can’t be paid was forgiven');
   },
@@ -106,7 +106,7 @@ const walks = {
   },
   async 'debt before saving'() {
     const g = await open('debt before saving'); await setup(g, { age: '37', now: '20000', later: 'same', saved: '5000', place: 'btc', add: '1000' }); await g.click('#carryOn'); await g.fill('#sIncome', '34,000'); await g.fill('#sCash', '500'); await g.click('#setIn .more summary'); await g.fill('#sDebtPay', '9,000'); await g.fill('#sDebt', '480,000'); await g.fill('#sRate', '25'); await g.waitForTimeout(150); await g.click('#setX'); await g.waitForTimeout(700);
-    const w = await g.text('#ways'); if (!/First, clear the 25% debt/.test(w) || !/growing/.test(w)) g.fail('dear, growing debt should come first'); if (/more a month/.test(w)) g.fail('told to add more while in dear debt'); await g.click('#tabQ'); await g.waitForTimeout(900); const q = await g.text('#pageQ'); if (/Keep adding/.test(q) || /Invest [\d,]+ a month instead/.test(q)) g.fail('quests put saving before dear debt');
+    const w = await g.text('#ways'); if (!/First, clear the 25% debt/.test(w) || !/growing/.test(w)) g.fail('dear, growing debt should come first'); if (/Add [\d,]+ more a month/.test(w) || (/Earn [\d,]+ more/.test(w) && !/Put it on your dear debt first/.test(w))) g.fail('told to add more while in dear debt'); await g.click('#tabQ'); await g.waitForTimeout(900); const q = await g.text('#pageQ'); if (/Keep adding/.test(q) || /Invest [\d,]+ a month instead/.test(q)) g.fail('quests put saving before dear debt');
     await g.click('#tabPlan'); await g.click('[data-pane=compare]'); await g.waitForTimeout(1500); await g.until(() => document.querySelector('.sides')); const bs = await g.text('.sides'); if (!/Why it’s tempting/.test(bs) || !/What it usually does/.test(bs) || !/What helps more surely/.test(bs)) g.fail('Bitcoin needs both sides: ' + bs); await g.clean('both sides'); if (/% to 100/.test(await g.text('#cmBox'))) g.fail('on a weak plan tiny chances make the wildest place look best');
   },
   async 'hoped-for growth and long amounts'() {
@@ -114,6 +114,22 @@ const walks = {
     if (await g.evaluate(() => [...document.querySelectorAll('.tile b')].some(e => e.scrollWidth > e.clientWidth + 1))) g.fail('a long amount is cut off'); if (!/was 115,000/.test(await g.text('#tiles'))) g.fail('the old amount is missing'); await g.click('[data-back]');
     await g.click('#tabDet'); await g.evaluate(() => { for (const [k, v] of Object.entries({ growth: '20', pay: '300,000', sCash: '100,000', sDebtPay: '6,000', sDebt: '100,000', sRate: '15' })) document.getElementById(k).value = v; document.getElementById('growth').dispatchEvent(new Event('input', { bubbles: true })); }); await g.waitForTimeout(400); await g.click('#tabQ'); await g.waitForTimeout(600);
     if (!/isn’t certain, but this cost is/.test(await g.evaluate(() => document.getElementById('atExp').textContent))) g.fail('hoping for 20% growth hid a 15% debt');
+  },
+  async 'earning more'() {
+    const g = await open('earning more'); await setup(g, { age: '35', now: '14000', later: 'same', saved: '20000', place: 'world', add: '1000' }); await g.click('#carryOn'); await g.fill('#sIncome', '16,000'); await g.fill('#sCash', '10,000'); await g.waitForTimeout(100); await g.click('#setX'); await g.until(() => document.querySelector('[data-pane=earn]'));
+    if (!/^Earn 1,600 more a month/.test(await g.text('#ways .go2'))) g.fail('earning more should lead: ' + await g.text('#ways .go2')); if (!/only about 16 in 100/.test(await g.text('#answer'))) g.fail('no word that being behind is common');
+    await g.click('.ages summary'); if (!/Never/i.test(await g.text('.ages .path'))) g.fail('the chance at each age is missing'); await g.clean('weak plan'); await g.click('#ways [data-pane=earn]'); await g.until(() => document.querySelectorAll('#erBox [data-earn]').length === 3); await g.clean('earning more');
+    const yrs = await g.evaluate(() => [...document.querySelectorAll('#erBox small')].map(e => /to about (\d+)/.exec(e.textContent)).map(m => m ? +m[1] : 101)); if (!(yrs[0] <= yrs[1] && yrs[1] < yrs[2])) g.fail('more pay should last longer: ' + yrs);
+    await g.click('[data-earn="2"]'); await g.waitForTimeout(700); if (await g.inputValue('#pay') !== '16,000') g.fail('trying a rise changed the plan'); await g.click('[data-use]'); await g.waitForTimeout(400);
+    if (await g.inputValue('#pay') !== '24,000' || await g.inputValue('#monthly') !== '9,000') g.fail('the rise should raise pay and saving together'); if (/make the month balance/.test(await g.text('#ways').catch(() => ''))) g.fail('a rise must not unbalance the month');
+  },
+  async 'land, loans, a will and leaving money'() {
+    const g = await open('land, loans, a will and leaving money'); await setup(g, { age: '45', now: '20000', later: 'same', saved: '100000', place: 'mix', add: '1000' }); await g.click('#addBtn'); await g.click('[data-pane=land]'); await g.clean('land'); await g.click('#sheetIn [data-fold=fOne]'); if (!(await g.evaluate(() => document.getElementById('fOne').open))) g.fail('land doesn’t lead to where it’s added');
+    await g.evaluate(() => { for (const [k, v] of Object.entries({ pay: '40,000', sHouse: 'mortgage', sHomePay: '9,000', sCar: 'loan', sCarPay: '6,000', sDebtPay: '10,000', sDeps: 'yes', sWill: 'no', legacy: '500,000' })) document.getElementById(k).value = v; document.getElementById('pay').dispatchEvent(new Event('input', { bubbles: true })); }); await g.waitForTimeout(700);
+    if (!/add up to 15,000, more than the 10,000/.test(await g.evaluate(() => document.getElementById('debtNote').textContent))) g.fail('loans above the total were not pointed out');
+    if (!(await g.evaluate(() => /Someone depends on you/.test(document.getElementById('atWill').textContent) && /Needs/i.test(document.getElementById('ptWill').textContent)))) g.fail('a missing will is still only Okay with someone depending on you');
+    await g.click('#tabPlan'); await g.waitForTimeout(500); if (!/500,000 you want to leave behind isn’t covered/.test(await g.text('#answer'))) g.fail('nothing about money to leave behind');
+    if (await g.evaluate(() => [...document.querySelectorAll('#ways button')].some(b => /^(Try|Add)$/.test(b.textContent) && !(b.getAttribute('aria-label') || '').includes(':')))) g.fail('Try buttons sound the same');
   },
   async 'very large text'() {
     const g = await open('very large text', '', () => document.addEventListener('DOMContentLoaded', () => { document.documentElement.style.fontSize = '175%'; document.body.style.fontSize = '1rem'; })); await g.setViewportSize({ width: 360, height: 740 });
