@@ -2073,15 +2073,50 @@
     $('added').innerHTML = add.map(([f, x]) => '<button type="button" data-fold="' + f + '">' + esc(x) + ' ✎</button>').join('');
     $('exBar').hidden = !ui.example;
   }
-  function path(st, n){
+  // the steps with their chances, evenly spaced under the graph
+  function path(st){
     const p = tr ? tr.p : state.p, A = [70, 80, 90, 100, 'never'], share = a => st.n[a] / window.MMA.sim.PATHS;
     const need = a => a === 'never' || a > p.retire, pass = a => share(a) >= PASS;
-    const last = A.filter(need).filter(pass).pop();
     return '<div class="path" role="list">' + A.map(a => {
       const on = need(a) && pass(a), skip = !need(a);
-      return '<div role="listitem" class="' + (on ? 'y' : (skip ? 'skip' : '')) + '">' + (a === last ? ic(n, 'me') : '') + '<i aria-hidden="true">' + (on ? '✓' : (skip ? '' : '–')) + '</i>' + (a === 'never' ? esc(t('ms.never')) : a + (a === 100 ? '<br>' + esc(t('ms.goal')) : '')) +
+      return '<div role="listitem" class="' + (on ? 'y' : (skip ? 'skip' : '')) + '"><i aria-hidden="true">' + (on ? '✓' : (skip ? '' : '–')) + '</i>' + (a === 'never' ? esc(t('ms.never')) : a + (a === 100 ? '<br>' + esc(t('ms.goal')) : '')) +
         '<small>' + (skip ? esc(t('ms.skip')) : pc(share(a))) + '</small><span class="sr">' + esc(skip ? '' : t(on ? 'ms.yes' : 'ms.no')) + '</span></div>';
     }).join('') + '</div>';
+  }
+  /* ---------- the savings graph ---------- */
+  // where an age sits across the graph, in %: today at the left, 100 at the right
+  const gx = (p, a) => 2 + (a - p.age) / Math.max(1, 100 - p.age) * 94;
+  let grNow = null;
+  // only some of the futures are used, so even out small wobbles from one year to the next, on each side of the age work stops
+  function calm(c, stop){
+    const even = a => a.map((v, i) => i === 0 || i === stop || i === a.length - 1 || v === 0 ? v : (a[i - 1] + 2 * v + a[i + 1]) / 4);
+    const go = a => even(even(even(a)));
+    return {bad: go(c.bad), mid: go(c.mid), good: go(c.good)};
+  }
+  function graph(p, st, S, n, low){
+    const c = calm(S.curve(p.X, tr ? 1000 : 4000), p.years), N = c.mid.length, peak = Math.max(...c.mid, 1), top = Math.min(Math.max(...c.good), peak * 1.7) * 1.02 || 1;
+    const x = y => gx(p, p.age + y), h = v => 100 - Math.min(v, top) / top * 78, f = v => v.toFixed(2);
+    const line = arr => arr.map((v, y) => f(x(y)) + ' ' + f(h(v))), at = a => clamp(Math.round(a - p.age), 0, N - 1);
+    // the adventurer stands on the line at the last step reached, or where the money runs out
+    const steps = stepsOf(p).filter(a => st.n[a] / 10000 >= PASS), who = clamp(low && isFinite(st.mid) ? st.mid : steps.length ? steps[steps.length - 1] : p.retire, p.age, 100);
+    grNow = {p, c, x, h};
+    const mark = (a, txt, cls) => '<div class="gm ' + cls + (gx(p, a) > 52 ? ' r' : '') + '" style="left:' + f(gx(p, a)) + '%"><span>' + esc(txt) + '</span></div>';
+    return '<div class="gr"><p class="grh"><b>' + esc(t('gr.h')) + '</b><span class="grk"><i class="k1"></i>' + esc(t('gr.mid')) + ' <i class="k2"></i>' + esc(t('gr.band')) + '</span></p>' +
+      '<div class="gp" id="grPlot" role="slider" tabindex="0" aria-label="' + esc(t('gr.h')) + '" aria-valuemin="' + p.age + '" aria-valuemax="100" aria-valuenow="' + p.age + '"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="grFade" x1="0" y1="0" x2="0" y2="1" gradientUnits="userSpaceOnUse" gradientTransform="scale(1 100)"><stop offset=".2" class="gf0"/><stop offset=".5" class="gf1"/></linearGradient></defs><path class="gb" d="M' + line(c.good).join('L') + 'L' + line(c.bad).reverse().join('L') + 'Z"/><path class="gl" d="M' + line(c.mid).join('L') + '"/></svg>' +
+      (p.stopped ? '' : mark(p.retire, t(p.keeps ? 'gr.workK' : 'gr.work', {a: p.retire, x: compact(c.mid[at(p.retire)])}), 'gw')) + '<div id="grStop"></div>' + (low && isFinite(st.mid) && st.mid < 100 ? mark(st.mid, t('gr.out', {a: ageOut(st.mid)}), 'go') : '') +
+      '<span class="me" style="left:' + f(gx(p, who)) + '%;top:' + f(h(c.mid[at(who)])) + '%">' + ic(n, '') + '</span><div class="gc" id="grCur" hidden><i></i></div></div>' +
+      '<div class="gax" aria-hidden="true">' + [p.age].concat([70, 80, 90, 100].filter(a => a - p.age > 6)).map((a, i) => '<span style="left:' + f(gx(p, a)) + '%"' + (a > p.retire && st.n[a] / 10000 >= PASS ? ' class="y"' : '') + '>' + (i ? a : esc(t('gr.now', {a}))) + '</span>').join('') + '</div>' + (low ? '' : path(st)) + '<p class="grt" id="grTxt" aria-live="polite">' + esc(t('gr.tap')) + '</p></div>';
+  }
+  function graphAt(age){
+    const g = grNow, cur = $('grCur'); if (!g || !cur) return;
+    const y = clamp(Math.round(age - g.p.age), 0, g.c.mid.length - 1);
+    cur.hidden = false; cur.style.left = g.x(y) + '%'; cur.firstChild.style.top = g.h(g.c.mid[y]) + '%';
+    $('grTxt').textContent = t('gr.at', {a: g.p.age + y, m: compact(g.c.mid[y]), l: compact(g.c.bad[y]), h: compact(g.c.good[y])});
+    $('grPlot').setAttribute('aria-valuenow', g.p.age + y); $('grPlot').setAttribute('aria-valuetext', $('grTxt').textContent);
+  }
+  function graphKey(e){
+    const now = +$('grPlot').getAttribute('aria-valuenow'), d = {ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1, PageUp: 10, PageDown: -10}[e.key];
+    if (d || e.key === 'Home' || e.key === 'End'){ e.preventDefault(); graphAt(e.key === 'Home' ? 0 : e.key === 'End' ? 200 : now + d); }
   }
   // other income a month once the savings are gone: what comes in then, or the next that starts
   function after(p, mid){
@@ -2114,19 +2149,18 @@
       const w = clamp((mid - p.retire) / (end - p.retire), 0.02, 1) * 100;
       el.innerHTML = '<h2 class="ansh">' + esc(tr ? t('wk.try', {a: isFinite(st.mid) ? ageOut(st.mid) : '100+'}) : passed.length ? t('ans.some', {a: passed[passed.length - 1]}) : t(p.start > 0 ? 'wk.h' : 'wk.h0')) + '</h2>' + (tr || p.stopped || passed.length || firstThing() ? '' : '<p class="sm">' + esc(t('wk.many')) + '</p>') +
         '<p>' + (tr ? esc(t(yrs > m0 + 0.2 ? 'wk.up' : 'wk.same', {y: yearsTxt(yrs), z: yearsTxt(m0)})) : esc(t(p.stopped ? 'wk.soS' : p.keeps ? 'wk.soK' : 'wk.so', {y: yearsTxt(yrs), r: p.retire}) + (isFinite(st.mid) ? after(p, st.mid) : ''))) + '</p>' +
-        '<div class="yrs"><b style="width:' + w + '%"></b><span class="me" style="left:' + clamp(w, 6, 94) + '%">' + ic(n, '') + '</span><span style="left:0" class="l">' + p.retire + '</span>' +
-        passed.map(a => '<span style="left:' + ((a - p.retire) / (end - p.retire) * 100) + '%">' + a + ' ✓</span>').join('') + (end !== next && next ? '<span style="left:' + ((next - p.retire) / (end - p.retire) * 100) + '%">' + next + '</span>' : '') + (passed.includes(end) ? '' : '<span class="r" style="left:100%">' + end + '</span>') + '</div>' +
+        graph(p, st, tr ? tr.S : S0, n, true) + '<div id="ansLinks"></div>' +
         '<p class="sm">' + esc(t('wk.half')) + ' ' + esc(st.bad < 100 ? t('wk.bad', {a: ageOut(st.bad)}) : '') + '</p>' +
         '<p class="sm"><b>' + esc(next ? t('wk.next', {a: next, c: pc(st.n[next] / 10000)}) : t('wk.all')) + '</b> ' + esc(next === 100 ? '' : t('wk.goal', {c: pc(st.chance)})) + '</p>' +
         (p.legacy > 0 ? '<p class="sm">' + esc(t('wk.leg', {x: money(p.legacy)})) + '</p>' : '') +
-        '<details class="more ages"><summary>' + esc(t('ages.h')) + '</summary>' + path(st, n) + '<p class="sm">' + esc(t('ages.s')) + '</p></details>' +
+        '<details class="more ages"><summary>' + esc(t('ages.h')) + '</summary>' + path(st) + '<p class="sm">' + esc(t('ages.s')) + '</p></details>' +
         (tr && st.mid < 100 ? '<p class="flag">' + esc(t('wk.gone', {a: ageOut(st.mid)}) + after(p, st.mid)) + '</p>' : '') + gapNote + sure;
       if (!tr) paintWays();
       return;
     }
     const passed = [70, 80, 90, 100].filter(a => a > p.retire && st.n[a] / 10000 >= PASS).pop();
     const h = st.n[100] / 10000 >= PASS ? t(st.n.never / 10000 >= PASS ? 'ans.never' : 'ans.100') : (passed ? t('ans.some', {a: passed}) : t('ans.few'));
-    el.innerHTML = '<h2 class="ansh">' + esc(h) + '</h2><p><b class="chance">' + pc(st.chance) + '</b> ' + esc(t('ans.chance', {leave: p.legacy > 0 ? t('ans.leave', {x: money(p.legacy)}) : ''})) + '</p>' + path(st, n) + '<p class="sm">' + esc(badly) + (st.chance < PASS ? ' ' + esc(t('ages.s')) : '') + '</p>' + gapNote + spendFlag(p) + sure;
+    el.innerHTML = '<h2 class="ansh">' + esc(h) + '</h2><p><b class="chance">' + pc(st.chance) + '</b> ' + esc(t('ans.chance', {leave: p.legacy > 0 ? t('ans.leave', {x: money(p.legacy)}) : ''})) + '</p>' + graph(p, st, tr ? tr.S : S0, n, false) + '<div id="ansLinks"></div><p class="sm">' + esc(badly) + (st.chance < PASS ? ' ' + esc(t('ages.s')) : '') + '</p>' + gapNote + spendFlag(p) + sure;
   }
   // a retirement budget far below today's spending is the most common way to fool yourself
   function spendFlag(p){
@@ -2155,7 +2189,7 @@
     if (r.debt) return [t('er.row', {x: money(e)}), t(r.short ? 'er.debt2' : 'er.debt'), null];
     if (!r.tl) return [t('er.row', {x: money(e)}), t('er.short', {x: money(r.short)}), null];
     const st = S0.run(r.tl.X);
-    return [t('er.row', {x: money(e)}), join([r.short ? t('er.net', {x: money(r.net)}) : t('er.save'), isFinite(st.mid) && st.mid < 100 ? t('wy.to', {y: yearsTxt(st.mid - p.retire)}) : t('wy.100')]), r.tl, st.mid - st0.mid];
+    return [t('er.row', {x: money(e)}), join([r.short ? t('er.net', {x: money(r.net)}) : t('er.save'), isFinite(st.mid) && st.mid < 100 ? t('wy.to', {y: yearsTxt(st.mid - p.retire)}) : t('wy.100', {c: pc(st.chance)})]), r.tl, st.mid - st0.mid];
   }
   // the smallest extra saving that makes it likely to last to age a
   function earnNeed(a){
@@ -2196,7 +2230,7 @@
       const mine = token;
       setTimeout(() => {
         if (mine !== token) return;
-        const rows = [], last = (st, r) => isFinite(st.mid) && st.mid < 100 ? t('wy.to', {y: yearsTxt(st.mid - r)}) : t('wy.100');
+        const rows = [], last = (st, r) => isFinite(st.mid) && st.mid < 100 ? t('wy.to', {y: yearsTxt(st.mid - r)}) : t('wy.100', {c: pc(st.chance)});
         const less = tidy(p.spend * 0.9); if (less > 0 && less < p.spend){ const q = vary(p, {spend: less}); rows.push([t('wy.less', {x: money(less), y: money(p.spend)}), last(market(q).run(q.X), p.retire), {spend: less}]); if (rows[0][1] === last(st0, p.retire)) rows.pop(); }
         if (!p.stopped) [5, 7].forEach(d => { const a = p.retire + d; if (a <= 75 && a < GOAL - 5){ const q = vary(p, {retire: a}); rows.push([t(p.keeps ? 'wy.workK' : 'wy.work', {a, b: p.retire}), join([t('wy.years', {n: d}), last(market(q).run(q.X), a)]), {retire: a}]); } });
         const more = Math.max(10, tidy(Math.max(p.X * 0.125, 10))), s2 = S0.run(p.X + more), mth = Math.round((s2.mid - st0.mid) * 12);
@@ -2214,7 +2248,7 @@
   let sweet = {token: -1};
   function paintLinks(){
     if (!state) return;
-    const el = $('links'), rows = [];
+    const el = $('links'), rows = [], near = [];
     if (st0 && !tr){
       if (sweet.token !== token){
         const mine = token; sweet = {token: mine, v: null};
@@ -2222,12 +2256,19 @@
       }
       const sw = sweet.v;
       if (!weak()) rows.push(['ways', t('ln.better'), t('ln.better.s')]);
-      if (!weak()) rows.push(['pEnough', t('lc.enough'), sw && sw.X ? t('ln.about', {x: money(tidy(sw.X))}) : '']);
-      if (state.R.m1 !== null) rows.push(['pStop', t('lc.stop'), t('ln.age', {a: state.p.age + state.R.m1 / 12})]);
+      if (!weak() && !state.p.stopped) near.push(['pEnough', t('lc.enough'), sw && sw.X ? t('ln.about', {x: money(tidy(sw.X))}) : '']);
+      if (state.R.m1 !== null) near.push(['pStop', t('lc.stop'), t('ln.age', {a: state.p.age + state.R.m1 / 12})]);
     }
     if (st0) rows.push(['compare', t('ln.else'), '']);
     rows.push(['closer', t('ln.closer'), '']);
-    el.innerHTML = rows.map(([k, a, b]) => '<button type="button" class="row1" data-pane="' + k + '"><span>' + esc(a) + '</span><small>' + esc(b) + ' ›</small></button>').join('');
+    const row = ([k, a, b]) => '<button type="button" class="row1" data-pane="' + k + '"><span>' + esc(a) + '</span><small>' + esc(b) + ' ›</small></button>';
+    el.innerHTML = rows.map(row).join('');
+    if ($('ansLinks')) $('ansLinks').innerHTML = near.map(row).join('');
+    // where adding could stop, marked on the graph
+    if ($('grStop')){
+      const p = state.p, m = !tr && state.R.m1 !== null && state.R.m1 !== undefined ? p.age + state.R.m1 / 12 : null;
+      $('grStop').innerHTML = m === null || m >= p.retire ? '' : '<div class="gm gs' + (gx(p, m) > 52 ? ' r' : '') + '" style="left:' + gx(p, m) + '%"><span>' + esc(t(m <= p.age ? 'gr.stop0' : 'gr.stop', {a: m})) + '</span></div>';
+    }
   }
   const moved = () => !st0 || !tr || !tr.st ? '' : (weak() ? t('tb.cov', {a: yearsTxt(Math.max(0, Math.min(st0.mid, 200) - state.p.retire)), b: yearsTxt(Math.max(0, Math.min(tr.st.mid, 200) - tr.p.retire))}) : pc(st0.chance) + ' → ' + pc(tr.st.chance));
   const movedLevel = () => tr && tr.level && sum0 && sum0.n !== null && tr.level.n !== sum0.n ? t('tb.level', {a: sum0.n, b: tr.level.n, name: t('rk.' + RANKS[tr.level.n].k)}) : '';
@@ -2880,6 +2921,10 @@
     on('showGood', () => { showGood = !showGood; sortChecks(); });
     on('exStart', () => { blankPlan(); render(); openSetup(); });
     if (IN_APP) $('skinRow').hidden = true; else drawSkins($('skinSeg'));
+    // the savings graph: press, drag or point to see an age
+    const grMove = e => { const el = e.target.closest && e.target.closest('#grPlot'); if (!el || !grNow || (e.type === 'pointermove' && e.pointerType !== 'mouse' && !e.buttons)) return; const b = el.getBoundingClientRect(); graphAt(grNow.p.age + ((e.clientX - b.left) / b.width * 100 - 2) / 94 * Math.max(1, 100 - grNow.p.age)); };
+    document.addEventListener('pointerdown', grMove); document.addEventListener('pointermove', grMove);
+    document.addEventListener('keydown', e => { if (e.target.id === 'grPlot') graphKey(e); });
     document.addEventListener('keydown', e => {
       if (e.key === 'Escape' && open.id) closeSheet();
       if (e.key === 'Enter' && e.target.matches && e.target.matches('#qIn, #qAmt, #qAge')) stepNext();

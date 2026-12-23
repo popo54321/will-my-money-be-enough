@@ -120,6 +120,7 @@ const walks = {
     if (!/^Earn 1,600 more a month/.test(await g.text('#ways .go2'))) g.fail('earning more should lead: ' + await g.text('#ways .go2')); if (!/only about 16 in 100/.test(await g.text('#answer'))) g.fail('no word that being behind is common');
     await g.click('.ages summary'); if (!/Never/i.test(await g.text('.ages .path'))) g.fail('the chance at each age is missing'); await g.clean('weak plan'); await g.click('#ways [data-pane=earn]'); await g.until(() => document.querySelectorAll('#erBox [data-earn]').length === 3); await g.clean('earning more');
     const yrs = await g.evaluate(() => [...document.querySelectorAll('#erBox small')].map(e => /(\d+)( and a half)? years/.exec(e.textContent)).map(m => m ? +m[1] + (m[2] ? 0.5 : 0) : 101)); if (!(yrs[0] <= yrs[1] && yrs[1] < yrs[2])) g.fail('more pay should last longer: ' + yrs);
+    if (/and beyond/.test(await g.text('#erBox')) || !/For a 75% chance to last to/.test(await g.text('#erBox'))) g.fail('earning more should say how likely 100 is');
     await g.click('[data-earn="2"]'); await g.waitForTimeout(700); if (await g.inputValue('#pay') !== '16,000') g.fail('trying a rise changed the plan'); await g.click('[data-use]'); await g.waitForTimeout(400);
     if (await g.inputValue('#pay') !== '24,000' || await g.inputValue('#monthly') !== '9,000') g.fail('the rise should raise pay and saving together'); if (/month running short/.test(await g.text('#ways').catch(() => ''))) g.fail('a rise must not unbalance the month');
   },
@@ -158,6 +159,14 @@ const walks = {
     await set('fees', '0'); const none = await ch(); await set('fees', '1'); const one = await ch(); if (!(none > typical && typical > one + 3)) g.fail(`fees 0, typical, 1%: ${none}, ${typical}, ${one}`); if (!/Your fee of 1% a year/.test(await g.text('#answer'))) g.fail('their own fee isn’t shown');
     await set('fees', ''); await set('tax', '10'); if (!/Your tax of 10%/.test(await g.text('#answer')) || !(await ch() < typical)) g.fail('tax isn’t counted'); await set('tax', '');
     await g.click('[data-ed=place]'); await g.click('#sheetIn [data-pl=gold]'); await g.waitForTimeout(500); if (/fund fee/.test(await g.text('#answer'))) g.fail('gold has no fund fee');
+  },
+  async 'the savings graph'() {
+    const g = await open('the savings graph'); await setup(g, { saved: '30000', add: '1200' }); await g.until(() => document.querySelector('#ansLinks [data-pane=pEnough]'));
+    if (await g.locator('#links [data-pane=pEnough], #links [data-pane=pStop]').count()) g.fail('the two sections should sit with the graph'); await g.clean('graph');
+    const y = await g.evaluate(() => document.querySelector('.gl').getAttribute('d').match(/[\d.]+/g).map(Number)); if (y.length !== 142 || y.some(v => !(v >= 0 && v <= 100))) g.fail('the line should have a point for every age to 100, got ' + y.length / 2);
+    const out = await g.evaluate(() => { const c = document.getElementById('answer').getBoundingClientRect(); return [...document.querySelectorAll('.gm span, .gax span, .path > div')].filter(e => { const b = e.getBoundingClientRect(); return b.left < c.left || b.right > c.right; }).map(e => e.textContent); }); if (out.length) g.fail('graph labels run off the side: ' + out);
+    await g.click('#grPlot', { position: { x: 200, y: 100 } }); const at = await g.text('#grTxt'); if (!/^At \d+: about .* Bad run .* good run/.test(at)) g.fail('tapping the graph says ' + at); await g.focus('#grPlot'); await g.keyboard.press('ArrowRight'); if (await g.text('#grTxt') === at) g.fail('the arrow keys don’t move along the graph');
+    await g.click('#ansLinks [data-pane=pEnough]'); await g.until(() => !document.getElementById('sheet').hidden);
   },
   async 'what someone typed stays typed'() {
     const g = await open('what someone typed stays typed'); await setup(g); await g.evaluate(() => { for (const [k, v] of Object.entries({ infl: '3.5', growth2: '5' })) { const e = document.getElementById(k); e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })); } }); await g.waitForTimeout(300);
