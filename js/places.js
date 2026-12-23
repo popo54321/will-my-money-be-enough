@@ -12,7 +12,7 @@
 // J.P. Morgan 2027 long-term assumptions (US large companies 7.5%, a balanced mix 7.0%, core property 7.9%); UBS Yearbook 2026; Nareit REITWatch Jan 2026; 
 // Stock Exchange of Thailand research (total return 12.08% a year since 2002, reported May 2023 by Thansettakij; we assume less because that
 // starts from a low point); BlackRock/iShares Bitcoin by year 2015-2024 (+36, +120, +1375, -74, +95, +305, +60, -64, +157, +120%).
-// Bitcoin: 7% is the owner's choice, a little below world shares. Its history is too short to support any figure, so the page says so.
+// Bitcoin: 6% is the owner's choice, between gold and world shares. Its history is too short to support any figure, so the page says so.
 (function(){
   'use strict';
   const P = [
@@ -21,7 +21,7 @@
     {id: 'world', icon: '🌍', g: 8, v: 17, g2: 7, o2: 5, v2: 11, f: 0.06, f2: 0.15, k: 'share', top: 1, usd: 1},
     {id: 'sp500', icon: '🇺🇸', g: 9, v: 19, g2: 7, o2: 5, v2: 11, f: 0.03, f2: 0.15, k: 'share', top: 1, usd: 1},
     {id: 'gold', icon: '🪙', g: 5.5, v: 20, g2: 7, o2: 4, v2: 11, f: 0, f2: 0.15, k: 'gold', top: 1, usd: 1},
-    {id: 'btc', icon: '₿', g: 7, v: 70, g2: 7, o2: 5, v2: 11, f: 0, f2: 0.15, k: 'btc', top: 1, usd: 1},
+    {id: 'btc', icon: '₿', g: 6, v: 70, g2: 7, o2: 5, v2: 11, f: 0, f2: 0.15, k: 'btc', top: 1, usd: 1},
     {id: 'deposit', icon: '🔒', g: 1, v: 1, g2: 1, v2: 1, f: 0, f2: 0, k: 'cash', grp: 'steady'},
     {id: 'mmf', icon: '💧', g: 1, v: 1, g2: 1, v2: 1, f: 0, f2: 0, k: 'cash', grp: 'steady'},
     {id: 'thbond', icon: '📜', g: 2, v: 3, g2: 2, v2: 3, f: 0, f2: 0, k: 'bond', grp: 'steady'},
