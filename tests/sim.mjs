@@ -47,6 +47,10 @@ check(run([part('world', 50000, 1, { rule: { k: 'age', v: 3 }, to: -1 })]) === r
 { const S = sim.open(plan({ p: { hold: [part('world', 20000, 0.3), part('btc', 30000, 0.7, { rule: { k: 'amt', v: 90000 }, to: -1 })] } })); for (const c of [0.5, 0.75]) { const x = S.amount(c); check(x === null || S.run(x).chance >= c, `with stop rules, ${x} should really give ${c}`); } }
 { const ids = ['bank', 'world', 'gold', 'btc', 'bond', 'mix', 'set', 'thbond'], S = sim.open(plan({ p: { hold: ids.map(i => part(i, 6250, 0)) } })), v = S.parts(0);
   ids.forEach((id, i) => { const x = places.by(id), a = sim.open(plan({ p: { hold: [part(id, 6250, 0), part('bank', 0, 0)] } })).parts(0)[0], r = Math.log(v[i].good / v[i].bad) / Math.log(a.good / a.bad); check(Math.abs(r - 1) < 0.06, `${id} should swing as much among eight places as alone (${r.toFixed(2)} times)`); }); }
-check(places.all.every(x => x.g > 0 && x.g < 10 && x.v > 0 && x.g2 <= 7), 'no guess should be above the best long-run record (US shares, 10%)'); check(places.by('btc').g === 8, 'Bitcoin starts at 8% a year');
+check(places.all.every(x => x.g > 0 && x.g < 10 && x.v > 0 && x.g2 <= 7), 'no guess should be above the best long-run record (US shares, 10%)'); check(places.by('btc').g === 7, 'Bitcoin starts at 7% a year');
 { const S = sim.open(plan({ p: { growth: 0.06, vol1: 0 } })); check(Math.abs(S.fan(0).f50[20] / (50000 * Math.pow(1.06 / 1.03, 20)) - 1) < 0.001, 'rising prices should be taken off growth once, not twice'); }
+// each place's own fee: the same as the plan's fee when they match, and it can differ after someone stops work
+{ const h = f => [part('world', 25000, 0.6, { f }), part('gold', 25000, 0.4, { f })], go = o => sim.open(plan({ p: o })).run(3000).n[100], none = go({ hold: h(0) });
+  check(go({ hold: h(0.01), feesR: 0 }) === go({ hold: h(undefined), fees: 0.01, feesR: 0 }) && go({ hold: h(0.01), feesR: 0 }) < none, 'a fee on each place should equal the same fee on the plan'); check(go({ hold: h(0), feesR: 0.01 }) < none, 'a fee after stopping should count'); }
+check(places.all.every(x => x.f >= 0 && x.f <= 0.6 && x.f2 >= 0) && ['gold', 'btc', 'bank', 'deposit'].every(k => places.by(k).f === 0) && places.by('world').f === 0.06, 'typical fund fees');
 if (bad) process.exit(1); console.log('✓ the market test matches month-by-month sums; splits and stop rules hold');

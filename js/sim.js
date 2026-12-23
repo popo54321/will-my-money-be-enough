@@ -50,8 +50,10 @@
     for (let k = 0; k < n; k += 2){ const r = Math.sqrt(-2 * Math.log(Math.max(rnd(), 1e-12))), a = 2 * Math.PI * rnd(); o[k] = r * Math.cos(a); if (k + 1 < n) o[k + 1] = r * Math.sin(a); }
     return o;
   }
+  // a place's own yearly fee, or the plan's
+  const feeOf = (h, fees) => h.f === undefined ? fees : h.f;
   function splitTables(hold, fees, infl, years){
-    const key = JSON.stringify([hold.map(h => [h.g, h.v, h.id]), fees, infl]);
+    const key = JSON.stringify([hold.map(h => [h.g, h.v, h.id, feeOf(h, fees)]), infl]);
     let st = sets.find(x => x.key === key);
     if (st && st.years >= years) return st;
     sets = sets.filter(x => x !== st);
@@ -66,14 +68,14 @@
     L.forEach(r => { const n = Math.sqrt(r.reduce((s, v) => s + v * v, 0)); for (let j = 0; j < J; j++) r[j] /= n; });
     // a year's draws for everyone, then the next year's: a longer table starts with the same draws as a shorter one
     const own = hold.map((h, i) => i ? normals(777001 + 7919 * i, PATHS * n) : null);
-    const real = (1 - fees) / (1 + infl), d = Math.pow(1 + infl, -1 / 12), d12 = 1 / (1 + infl);
+    const real = hold.map(h => (1 - feeOf(h, fees)) / (1 + infl)), d = Math.pow(1 + infl, -1 / 12), d12 = 1 / (1 + infl);
     const G = hold.map(() => new Float32Array(PATHS * n)), T = hold.map(() => new Float32Array(PATHS * n));
     for (let k = 0; k < PATHS; k++) for (let y = 0; y < n; y++){
       const i = k * n + y, z0 = z[k * YEARS + y];
       for (let j = 0; j < J; j++){
         let x = L[j][0] * z0;
         for (let m = 1; m <= j; m++) x += L[j][m] * own[m][y * PATHS + k];
-        const a = (1 + hold[j].g) * Math.exp(hold[j].v * x) * real, g = Math.exp(Math.log(a) / 12);
+        const a = (1 + hold[j].g) * Math.exp(hold[j].v * x) * real[j], g = Math.exp(Math.log(a) / 12);
         G[j][i] = a; T[j][i] = Math.abs(g - d) < 1e-7 ? 12 * Math.pow(d, 11) : (a - d12) / (g - d);
       }
     }
@@ -88,7 +90,7 @@
   function open(q){
     const p = q.p, N = p.years, Yend = N + 100, H2 = Math.round(q.H2 / 12), d = Math.pow(1 + p.infl, -1 / 12);
     const hold = p.hold && (p.hold.length > 1 || p.hold[0].rule) ? p.hold : null, J = hold ? hold.length : 0, M = hold ? splitTables(hold, p.fees, p.infl, N) : null;
-    const A = hold ? {years: 0} : table(p.growth, p.vol1, p.fees, p.infl, N), B = table(p.growthR, p.vol2, p.fees, p.infl, Yend);
+    const A = hold ? {years: 0} : table(p.growth, p.vol1, p.fees, p.infl, N), B = table(p.growthR, p.vol2, p.feesR === undefined ? p.fees : p.feesR, p.infl, Yend);
     const u = new Float64Array(Yend), al = new Float64Array(Yend), be = new Float64Array(Yend), one = new Float64Array(Yend);
     for (let y = 0; y < Yend; y++){
       u[y] = Math.pow(1 + p.raise, y) * Math.pow(d, 12 * y + 1);
@@ -110,7 +112,7 @@
     // or once you own v units ('unit', price: what one costs now). Checked every birthday. to: the place that gets the money next, or -1.
     const pots = new Float64Array(J || 1), add = new Float64Array(J || 1), addP = new Float64Array(J || 1), price = new Float64Array(J || 1), offY = new Int32Array(J || 1);
     const rules = !!hold && hold.some(h => h.rule);
-    const net = 1 - p.fees, GT = M ? M.GT : null, pm = Float64Array.from(hold || [], h => h.pm || 0), hasRule = (hold || []).map(h => !!h.rule);
+    const net = (hold || []).map(h => 1 - feeOf(h, p.fees)), GT = M ? M.GT : null, pm = Float64Array.from(hold || [], h => h.pm || 0), hasRule = (hold || []).map(h => !!h.rule);
     function shares(y){
       let changed = y === 0;
       for (let j = 0; j < J; j++){
@@ -142,7 +144,7 @@
         const uy = y < end ? u[y] : 0, both = y < H2;
         for (let j = 0, i = (at + y) * J * 2; j < J; j++, i += 2){
           const g = GT[i];
-          if (hasRule[j]) price[j] *= g / net;
+          if (hasRule[j]) price[j] *= g / net[j];
           tot += pots[j] = pots[j] * g + (uy === 0 ? 0 : (X * add[j] + (both ? addP[j] : 0)) * uy * GT[i + 1]);
         }
       }
