@@ -89,7 +89,7 @@ const walks = {
     const g = await open('weak plan'); await setup(g, { age: '45', now: '1500', later: 'same', saved: '3000', place: 'mix', add: '200' });
     if (!/So far your money covers/.test(await g.text('#answer'))) g.fail('a weak plan should start with what’s covered'); if (!/under 0.1%/.test(await g.text('#answer'))) g.fail('the real chance has to stay visible');
     await g.until(() => document.querySelector('[data-way]')); await g.clean('weak plan'); await g.click('[data-way="0"]'); await g.waitForTimeout(300);
-    if (!/→/.test(await g.text('#tryBar'))) g.fail('trying a step showed nothing'); await g.click('[data-back]'); await g.click('#tabQ'); await g.waitForTimeout(300); if (!/Quests you can finish/.test(await g.text('#smallQuests'))) g.fail('no small quests');
+    if (!/→/.test(await g.text('#tryBar'))) g.fail('trying a step showed nothing'); await g.click('[data-back]'); await g.click('#tabQ'); await g.waitForTimeout(300); if (!/Things you can do now/.test(await g.text('#smallQuests'))) g.fail('no small things to do');
   },
   async 'every page, one answer'() {
     const g = await open('every page, one answer'); await setup(g, { add: '2600' }); await g.waitForTimeout(900); const c = await g.text('.chance');
