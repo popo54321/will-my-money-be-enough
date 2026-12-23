@@ -167,3 +167,4 @@ input[type=range]::-moz-range-track{height:10px;border-radius:5px;border:1px sol
 :lang(th) :is(h1,h2,h2.big,.ansh,.rpgname,.schead,.dhead,.tile b,.who b,.pt b,.pt small,.go2 p,.path > div,.rk .rn,.field label,.pill,.cheerup,.tile > small){line-height:1.45;}
 .gm span{z-index:1;}
 #pSure .fig strong small{display:block;margin-top:2px;font-size:.8rem;font-weight:600;line-height:1.3;color:var(--muted);} #pSure .fig strong{overflow-wrap:anywhere;}
+:lang(th) .strip strong{font-size:1.05rem;}

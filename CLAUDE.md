@@ -20,13 +20,13 @@ A static, no-build web app: plain HTML, CSS and JavaScript. Read `README.md` fir
 - **Fees:** blank means each place’s typical fund fee (`feeAuto`), a typed one (0 too) replaces them all. Tax is only a reminder.
 - **Speed:** a plan with stop rules is the slowest case. Get amounts from `required()` (every chance at once), never by searching with `run()`, and recalculate only after a pause in typing.
 - **10,000 futures, one decimal, never 100%** (99.9% at most). If a real phone lags, drop `PATHS` in `js/sim.js` to 1,000.
-- **It must be obvious where to type.** Numbers sit in boxes at the top of My plan. First visit: theme, then eight questions, and no result before them unless it’s the labelled example.
+- **It must be obvious where to type.** Numbers sit in boxes at the top of My plan. First visit is **one test**: theme, eight questions, then three pages about the month, life and insurance (`ui.flow`), then who they are, then the plan. Never split it into two tests again. “Finish later” on the last three shows the plan early, and the button at the top carries on.
 - **People who finished are never asked again.** Numbers saved by the old version count as finished.
 - **A weak plan (under 50%) is encouraged, not graded:** years covered first, real chance still visible, never “save double” first.
 - **Each level says three separate things:** a fun line per theme (`themes/lines.js`, never about money), one encouraging line per level (`mv.*`, never a claim about someone’s money), and their real numbers (`realLine()`). Names and pictures stay.
 - **What comes first:** a month that doesn’t balance, then expensive debt (`firstThing()`), then earning more and saving the extra (`openEarn()`; it leads with 10 or more years of work ahead, otherwise working longer does), then adding more. Never ask for more than someone has spare, and never tell a retired person to work or save more.
 - **Finance is the usual theme** (`financial`, called Classic until the owner renamed it); the original look was removed at the owner’s request.
-- **The third page is My level (เลเวลของฉัน),** renamed from Quests by the owner. Shared texts say what to do, not “quest” or ภารกิจ; only Fantasy and Space keep quests and missions, as part of their own world.
+- **The third page is “Who am I?” (ฉันคือใคร),** renamed from Quests by the owner. No “quest”, “mission” or ภารกิจ in any theme: every theme uses the same plain words from `en.js` and `th.js` for what to do next.
 - **Large text:** `measure()` sets `html.big`; everything then stacks.
 - **Wording:** plain British English, short and specific, no sayings, no praise that isn’t earned. Say savings, add and stop work (not pot, invest, retire).
 - **Places:** the growth guess is the middle case and is never lowered to be safe (the futures add the bad years), never rank them, never suggest switching in a quest. Bitcoin starts at 6% a year, the owner's choice; growth is always before inflation, which is taken off once in the model.

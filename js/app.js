@@ -163,9 +163,10 @@
   }
 
   /* ---------- UI state ---------- */
+  // flow and set: still in the first run, on the last three pages of it, and which one
   // step and a: how far someone is through the first questions, and their answers so far; done: the plan is theirs, not the example
   const ui = {unit: 'cash', unitSet: false, touched: false, stopAge: null, answers: {match: null, cash: null, debt: null, life: null},
-    look: 'cream', tab: 'plan', hideAmts: false, skin: '', done: false, example: false, step: 0, a: {}, met: false, months: [], seen: null};
+    look: 'cream', tab: 'plan', hideAmts: false, skin: '', done: false, example: false, step: 0, a: {}, met: false, months: [], seen: null, flow: false, set: 0};
   function loadAll(){
     let saved = {};
     try { saved = JSON.parse(localStorage.getItem(STORE) || '{}') || {}; } catch(e){ saved = {}; }
@@ -177,8 +178,9 @@
     writeRaw(saved.raw || null);
     if (saved.ui && saved.ui.done === undefined && typed) ui.done = true;
     if (saved.ui){
-      ['done', 'example', 'met'].forEach(k => { if (typeof saved.ui[k] === 'boolean') ui[k] = saved.ui[k]; });
+      ['done', 'example', 'met', 'flow'].forEach(k => { if (typeof saved.ui[k] === 'boolean') ui[k] = saved.ui[k]; });
       if (saved.ui.step > 0) ui.step = saved.ui.step;
+      if (saved.ui.set > 0 && saved.ui.set < 3) ui.set = saved.ui.set;
       if (saved.ui.a && typeof saved.ui.a === 'object') ui.a = saved.ui.a;
       if (Array.isArray(saved.ui.months)) ui.months = saved.ui.months.slice(-24);
       if (typeof saved.ui.skin === 'string') ui.skin = saved.ui.skin;
@@ -2058,8 +2060,8 @@
     if (st0) right = weak() ? t('strip.to', {a: ageOut(st0.mid) || '100+'}) : pc(st0.chance);
     const jr = '<button type="button" class="jbtn" id="jBtn" aria-label="' + esc(t('jr.h')) + '" title="' + esc(t('jr.h')) + '">☰</button>';
     if (n === null){
-      const left = setsLeft(), i = left.findIndex(x => x.length);
-      el.innerHTML = jr + '<button type="button" class="who" data-go="q">' + ic(null) + '<b>' + esc(t('who.h')) + '<small>' + esc(p.spend > 0 || p.noRetire ? t('who.left', {i: i < 0 ? 3 : i + 1, n: i <= 0 ? 3 : left[i].length}) : t('who.spend')) + '</small></b></button><button type="button" class="btn2" id="carryOn">' + esc(t('who.go')) + '</button>' + lb;
+      const pages = setsLeft().filter(x => x.length).length;
+      el.innerHTML = jr + '<button type="button" class="who" data-go="q">' + ic(null) + '<b>' + esc(t('who.h')) + '<small>' + esc(!(p.spend > 0 || p.noRetire) ? t('who.spend') : pages ? t(pages === 1 ? 'who.left1' : 'who.left', {n: pages}) : t('busy')) + '</small></b></button><button type="button" class="btn2" id="carryOn">' + esc(t('who.go')) + '</button>' + lb;
     } else {
       el.innerHTML = jr + '<button type="button" class="who" data-go="q">' + ic(n) + '<b>' + esc(t('rk.' + RANKS[n].k)) + '<small>' + esc(t('lvl', {n}) + (weak() ? ' · ' + t('who.begun') : '')) + '</small></b></button><strong>' + esc(right) + '</strong>' + lb;
     }
@@ -2725,12 +2727,12 @@
   function goJourney(id){
     const j = loadJ(), x = j.list.find(y => y.id === id); if (!x) return;
     keepJourney(); const k = loadJ(); k.cur = id; saveJ(k);
-    trial = {}; tr = null; ui.example = false; ui.done = true; ui.answers = x.answers || ui.answers; ui.met = !!x.met; ui.months = x.months || []; ui.touched = false;
+    trial = {}; tr = null; ui.example = false; ui.done = true; ui.flow = false; ui.a = {}; ui.answers = x.answers || ui.answers; ui.met = !!x.met; ui.months = x.months || []; ui.touched = false;
     writeRaw(x.raw); closeSheet(); ui.tab = 'plan'; applyTab(); render(); window.scrollTo(0, 0);
   }
   function blankPlan(){
     const j = loadJ(); j.cur = null; saveJ(j);
-    trial = {}; tr = null; ui.example = false; ui.done = false; ui.step = 0; ui.a = {}; ui.met = false; ui.months = []; ui.touched = false; ui.answers = {match: null, cash: null, debt: null, life: null};
+    trial = {}; tr = null; ui.example = false; ui.done = false; ui.flow = false; ui.step = 0; ui.a = {}; ui.met = false; ui.months = []; ui.touched = false; ui.answers = {match: null, cash: null, debt: null, life: null};
     writeRaw(null);
   }
   const askName = (id, name) => openSheet('nm', t('jr.rename'), '<input class="bignum txt" id="nmIn" maxlength="40" autocomplete="off" aria-label="' + esc(t('jr.rename')) + '" value="' + esc(name).replace(/"/g, '&quot;') + '"><div class="btns"><button type="button" class="bigbtn" data-nm="' + id + '">' + esc(t('save')) + '</button></div>', {focus: 'nmIn'});
@@ -2744,18 +2746,21 @@
   const askReset = () => openSheet('rs', t('reset'), '<p>' + esc(t('rs.s')) + '</p><div class="btns"><button type="button" class="bigbtn warnb" id="rsYes">' + esc(t('rs.b')) + '</button><button type="button" class="btn2 lg" id="sheetNo">' + esc(t('jr.keep')) + '</button></div>');
 
   /* ---------- the first questions ---------- */
-  const STEPS = ['theme', 'age', 'retire', 'now', 'later', 'saved', 'where', 'add', 'other'], QN = 8;
+  const STEPS = ['theme', 'age', 'retire', 'now', 'later', 'saved', 'where', 'add', 'other'], QN = 8,
+    // the first run is one test: these eight, then the three pages of SETS
+    ALL = QN + 3;
   const first = () => IN_APP ? 1 : 0;
   function openSetup(){ if (ui.step < first()) ui.step = 0; $('setup').hidden = false; document.body.classList.add('noscroll'); drawStep(); }
   function closeSetup(){ $('setup').hidden = true; $('setup').innerHTML = ''; document.body.classList.remove('noscroll'); }
   const bigIn = (id, v, ph) => '<input class="bignum left" id="' + id + '" inputmode="numeric" autocomplete="off" value="' + (v === undefined || v === null || v === '' ? '' : num(v)) + '" placeholder="' + (ph || '') + '" aria-labelledby="qH">';
   const choice = (v, a, b, on) => '<button type="button" class="ch' + (on ? ' on' : '') + '" data-ch="' + v + '" aria-pressed="' + !!on + '">' + esc(a) + (b ? '<small>' + esc(b) + '</small>' : '') + '</button>';
+  const progress = i => Array.from({length: ALL}, (_, k) => '<i class="' + (k < i ? 'on' : '') + '"></i>').join('') + '<span>' + esc(t('q.of', {i, n: ALL})) + '</span>';
   function drawStep(){
     const el = $('setup'), s = STEPS[ui.step] || 'theme', A = ui.a, i = ui.step;
     const heroPic = document.querySelector('#stash .hero svg').outerHTML;
     if (ui.step === 0){
       const js = loadJ().list;
-      el.innerHTML = '<div class="welcome"><div class="langs" role="group" aria-label="ภาษา / Language">' + LANGS.map(([k, n]) => '<button type="button" data-lang="' + k + '" lang="' + k + '" aria-pressed="' + (k === LANG) + '">' + n + '</button>').join('') + '</div><div class="wpic">' + heroPic + '</div><h1 id="qH" tabindex="-1">' + esc(t('wel.h')) + '</h1><p>' + esc(t('wel.s', {n: QN})) + '</p>' +
+      el.innerHTML = '<div class="welcome"><div class="langs" role="group" aria-label="ภาษา / Language">' + LANGS.map(([k, n]) => '<button type="button" data-lang="' + k + '" lang="' + k + '" aria-pressed="' + (k === LANG) + '">' + n + '</button>').join('') + '</div><div class="wpic">' + heroPic + '</div><h1 id="qH" tabindex="-1">' + esc(t('wel.h')) + '</h1><p>' + esc(t('wel.s', {n: ALL})) + '</p>' +
         (IN_APP ? '' : '<h2>' + esc(t('wel.theme')) + '</h2><div class="skins" id="skinPick"></div>') + '<button type="button" class="bigbtn" id="qNext">' + esc(t('wel.go')) + '</button>' +
         (js.length ? '<button type="button" class="linkbtn ctr" id="qSaved">' + esc(t('wel.saved')) + '</button>' : '<button type="button" class="linkbtn ctr" id="qEx">' + esc(t('wel.ex')) + '</button>') + '<p class="sm ctr">' + esc(t('heads.short')) + ' ' + esc(t('wel.priv')) + '</p></div>';
       if (!IN_APP) drawSkins($('skinPick'));
@@ -2776,7 +2781,7 @@
       }
       if (s === 'add'){ q = t('q.add'); h = t('q.add.s'); b = bigIn('qIn', A.add) + '<p class="sm" id="qYear"></p>'; }
       if (s === 'other'){ q = t(A.stopped ? 'q.otherS' : 'q.other'); h = t('q.other.s'); b = choice('no', t('haveNot'), '', A.other === 'no') + choice('unsure', t('q.other.unsure'), t('q.other.unsure.s'), A.other === 'unsure') + choice('yes', t('have'), '', A.other === 'yes') + (A.other === 'yes' ? '<div class="mini2"><label class="mini"><span>' + esc(t('q.other.amt')) + '</span><input class="bignum sm2" id="qAmt" inputmode="numeric" autocomplete="off" value="' + (A.otherAmt ? num(A.otherAmt) : '') + '"></label><label class="mini"><span>' + esc(t('q.other.age')) + '</span><input class="bignum sm2" id="qAge" inputmode="numeric" autocomplete="off" value="' + (A.otherAge || '') + '"></label></div><p class="md"><b>' + esc(t('q.other.up')) + '</b></p><p class="sm">' + esc(t('q.other.up.s')) + '</p><div class="mini2">' + choice('upYes', t('yes'), '', A.otherUp === true) + choice('upNo', t('no'), '', A.otherUp === false) + '</div>' : ''); }
-      el.innerHTML = '<div class="qwrap"><div class="prog"><button type="button" class="linkbtn" id="qBack">‹ ' + esc(t('back')) + '</button>' + Array.from({length: QN}, (_, k) => '<i class="' + (k < i ? 'on' : '') + '"></i>').join('') + '<span>' + esc(t('q.of', {i, n: QN})) + '</span>' + langBtn() + '</div><h1 id="qH" tabindex="-1">' + esc(q) + '</h1><p class="note">' + esc(h) + '</p>' + b + '<p class="warn" id="qErr" role="alert"></p><button type="button" class="bigbtn" id="qNext">' + esc(t(i === QN ? 'q.end' : 'next')) + '</button></div>';
+      el.innerHTML = '<div class="qwrap"><div class="prog"><button type="button" class="linkbtn" id="qBack">‹ ' + esc(t('back')) + '</button>' + progress(i) + langBtn() + '</div><h1 id="qH" tabindex="-1">' + esc(q) + '</h1><p class="note">' + esc(h) + '</p>' + b + '<p class="warn" id="qErr" role="alert"></p><button type="button" class="bigbtn" id="qNext">' + esc(t('next')) + '</button></div>';
       if (s === 'where' && A.place === 'split'){ spDone = true; if (!sp) sp = A.split || [{p: 'world', a: A.saved || 0, m: A.add || 0}, {p: 'bank', a: 0, m: 0}]; drawSplit(); }
     }
     el.scrollTop = 0; const f = $('qIn'); if (f) f.focus(); else $('qH').focus({preventScroll: true});
@@ -2821,15 +2826,17 @@
   function saveStep(){ saveAll(); drawStep(); }
   function finishSetup(){
     const A = ui.a;
-    writeRaw(null);
+    // answers on the last three pages stay if someone went back from them
+    writeRaw(A.more || null);
     setIn('age', A.age); if (A.never){ $('noRetire').checked = true; setIn('lastWork', A.last); } else if (A.stopped) $('stopped').checked = true; else setIn('retire', A.retire);
     setIn('sSpend', num(A.now)); setIn('spend', num(A.later)); setIn('start', num(A.saved)); setIn('monthly', num(A.stopped ? 0 : A.add || 0));
     let r = null;
     if (A.place === 'split'){ sp = A.split; r = splitRaw(); } else if (A.place === 'own') r = {place: '', place2: '', placeMix: '', growth: String(A.own), growth2: String(Math.min(A.own, 7))}; else r = rawFor(place(A.place === 'unsure' ? 'mix' : A.place));
     Object.keys(r).forEach(k => setIn(k, r[k]));
     if (A.other === 'yes'){ const raw = readRaw(); raw.nInc = 1; raw.in1Amt = num(A.otherAmt); raw.in1From = A.otherAge || ''; raw.in1Ix = A.otherUp ? 'real' : 'fixed'; raw.in1Name = t('q.other.name'); writeRaw(raw); }
-    ui.done = true; ui.example = false; ui.step = 0; ui.a = {}; ui.tab = 'plan'; sp = null; spDone = null;
-    closeSetup(); applyTab(); render(); keepJourney(t('jr.first')); window.scrollTo(0, 0);
+    ui.done = true; ui.example = false; ui.step = 0; ui.flow = true; ui.tab = 'plan'; sp = null; spDone = null;
+    closeSetup(); applyTab(); render(); keepJourney(A.more ? undefined : t('jr.first')); window.scrollTo(0, 0);
+    setNo = 0; drawSet();
   }
   function example(){
     ui.example = true; ui.done = false; writeRaw(null); setIn('sSpend', '1,900'); ui.tab = 'plan';
@@ -2838,7 +2845,8 @@
     closeSetup(); applyTab(); render(); window.scrollTo(0, 0);
   }
 
-  /* ---------- meeting your adventurer: three short sets ---------- */
+  /* ---------- the last three pages: the month, life, and what if ---------- */
+  // They come straight after the first questions. Someone who left them for later carries on from the button at the top.
   let setNo = 0, homes = [];
   const SETS = [['setMonth', 'setDebt'], ['setLife'], ['setIns']];
   function openSets(){
@@ -2846,12 +2854,24 @@
     const left = setsLeft(); setNo = Math.max(0, left.findIndex(x => x.length));
     drawSet();
   }
-  function putBack(){ homes.forEach(([el, mark]) => { mark.replaceWith(el); }); homes = []; }
+  function putBack(){ homes.forEach(([el, mark]) => { mark.replaceWith(el); }); homes = []; $('sSpend').closest('.field').hidden = false; }
+  // back from the first of the three goes to the eighth question, keeping what's answered here
+  function setBack(){
+    if (setNo){ setNo--; return drawSet(); }
+    putBack();
+    const raw = readRaw(), keep = {};
+    ['setMonth', 'setDebt', 'setLife', 'setIns'].forEach(id => $(id).querySelectorAll('input, select').forEach(e => { keep[e.id] = raw[e.id]; }));
+    keep.pay = raw.pay; keep.gv = raw.gv; delete keep.sSpend; delete keep.sIncome;
+    ui.a.more = keep; ui.done = false; ui.flow = false; ui.step = QN; saveStep();
+  }
   function drawSet(){
     putBack();
-    const el = $('setup'); el.hidden = false; document.body.classList.add('noscroll');
-    el.innerHTML = '<div class="qwrap"><div class="prog"><button type="button" class="linkbtn" id="setX">' + esc(t('set.x')) + '</button>' + [0, 1, 2].map(k => '<i class="' + (k < setNo ? 'on' : (k === setNo ? 'half' : '')) + '"></i>').join('') + '<span>' + esc(t('set.of', {i: setNo + 1})) + '</span>' + langBtn() + '</div><div class="wpic small">' + ICONS.unknown + '</div><h1 id="qH" tabindex="-1">' + esc(t('set.' + setNo)) + '</h1><p class="note">' + esc(t('set.' + setNo + '.s') + (setNo ? '' : ' ' + t('priv'))) + '</p><div id="setIn"></div>' +
-      '<p class="warn" id="qErr" role="alert"></p><button type="button" class="bigbtn" id="setGo">' + esc(t(setNo === 2 ? 'set.end' : 'set.next')) + '</button></div>';
+    const el = $('setup'), later = '<button type="button" class="linkbtn' + (ui.flow ? ' ctr' : '') + '" id="setX">' + esc(t('set.x')) + '</button>'; el.hidden = false; document.body.classList.add('noscroll');
+    if (ui.flow){ ui.set = setNo; saveAll(); }
+    el.innerHTML = '<div class="qwrap"><div class="prog">' + (ui.flow ? '<button type="button" class="linkbtn" id="setB">‹ ' + esc(t('back')) + '</button>' + progress(QN + setNo + 1) : later + [0, 1, 2].map(k => '<i class="' + (k < setNo ? 'on' : (k === setNo ? 'half' : '')) + '"></i>').join('') + '<span>' + esc(t('set.of', {i: setNo + 1})) + '</span>') + langBtn() + '</div><div class="wpic small">' + ICONS.unknown + '</div><h1 id="qH" tabindex="-1">' + esc(t('set.' + setNo)) + '</h1><p class="note">' + esc(t('set.' + setNo + '.s') + (setNo ? '' : ' ' + t('priv'))) + '</p><div id="setIn"></div>' +
+      '<p class="warn" id="qErr" role="alert"></p><button type="button" class="bigbtn" id="setGo">' + esc(t(setNo === 2 ? 'set.end' : 'next')) + '</button>' + (ui.flow ? later : '') + '</div>';
+    // already answered in the first questions
+    if (setNo === 0 && g0('sSpend') > 0) $('sSpend').closest('.field').hidden = true;
     const owes = !!(g0('sDebtPay') || g0('sDebt'));
     SETS[setNo].forEach((id, k) => {
       const n = $(id), mark = document.createComment(id); n.replaceWith(mark); homes.push([n, mark]);
@@ -2870,15 +2890,20 @@
     if (setNo < 2){ setNo++; return drawSet(); }
     putBack(); reveal();
   }
-  function endSets(){ putBack(); closeSetup(); paint(); }
-  function reveal(){
+  function endSets(){ putBack(); closeSetup(); ui.flow = false; ui.a = {}; saveAll(); paint(); }
+  function reveal(tries){
     const n = sum0 ? sum0.n : null;
+    // everything is answered but the futures are still being worked out: wait for them, up to 10 seconds
+    if (n === null && !(tries > 50) && !setsLeft().some(x => x.length)){
+      if (!tries) $('setup').innerHTML = '<div class="welcome"><div class="wpic">' + ICONS.unknown + '</div><p role="status">' + esc(t('busy')) + '</p></div>';
+      return void setTimeout(() => reveal((tries || 0) + 1), 200);
+    }
     if (n === null) return endSets();
-    ui.met = true; saveAll(); keepJourney();
+    ui.met = true; ui.flow = false; ui.a = {}; saveAll(); keepJourney();
     const j = loadJ(), x = j.list.find(y => y.id === j.cur);
     $('setup').innerHTML = '<div class="welcome"><p>' + esc(t('rv.you')) + '</p><div class="wpic pop" style="background:' + tierBg(n) + '">' + ICONS[RANKS[n].k] + '</div><h1 id="qH" tabindex="-1">' + esc(t('rk.' + RANKS[n].k)) + '</h1><p class="lvl">' + esc(t('lvl', {n})) + '</p><p>' + esc(t('rk.' + RANKS[n].k + '.d')) + '</p><p class="cheerup">' + esc(t('mv.' + n)) + '</p><p class="real">' + esc(realLine()) + '</p>' +
       (ui.example ? '' : '<label class="mini" style="text-align:left"><span>' + esc(t('rv.name')) + '</span><input class="bignum txt" id="rvName" maxlength="40" autocomplete="off" value="' + esc(x ? named(x.name) : t('jr.first')).replace(/"/g, '&quot;') + '"><span class="sm">' + esc(t('priv.name')) + '</span></label>') +
-      '<button type="button" class="bigbtn" id="rvQ">' + esc(t('rv.quest')) + '</button><button type="button" class="linkbtn ctr" id="rvP">' + esc(t('rv.plan')) + '</button></div>';
+      '<button type="button" class="bigbtn" id="rvP">' + esc(t('rv.plan')) + '</button><button type="button" class="linkbtn ctr" id="rvQ">' + esc(t('rv.quest')) + '</button></div>';
     $('setup').scrollTop = 0; $('qH').focus({preventScroll: true});
   }
   function endReveal(tab){ const i = $('rvName'); if (i) keepJourney(i.value.trim() || undefined); closeSetup(); showTab(tab); paint(); }
@@ -3037,7 +3062,7 @@
       if (b.closest('.chips')){ const s = $(b.closest('.chips').dataset.for); s.value = b.getAttribute('aria-pressed') === 'true' ? '' : d.v; if ($('qErr')) $('qErr').textContent = ''; return render(); }
       const byId = {carryOn: openSets, jBtn: openJourneys, cmPick: pickCompare, stSave: saveStart, spAdd: () => { sp.push({p: 'gold', a: 0, m: 0}); drawSplit(); }, spSave: saveSplit, doneX: () => { $('done').hidden = true; }, undoBtn: () => { $('done').hidden = true; if (undo) undo(); },
         qNext: stepNext, qBack: () => { ui.step = Math.max(0, ui.step - 1); if (STEPS[ui.step] === 'add' && (ui.a.place === 'split' || ui.a.stopped)) ui.step--; saveStep(); }, qEx: example, qSaved: () => { closeSetup(); const j = loadJ().list; if (j.length) goJourney(j[0].id); openJourneys(); },
-        setX: endSets, setGo: nextSet, rvQ: () => endReveal('q'), rvP: () => endReveal('plan'), jNew: () => { keepJourney(); blankPlan(); closeSheet(); render(); openSetup(); }, jCopy: () => { keepJourney(); const j = loadJ(), x = j.list.find(y => y.id === j.cur); if (!x) return; const c = Object.assign({}, x, {id: 'j' + Date.now().toString(36), name: t('jr.copyOf', {n: x.name}).slice(0, 40), at: Date.now()}); j.list.push(c); saveJ(j); openJourneys2(); },
+        setX: endSets, setB: setBack, setGo: nextSet, rvQ: () => endReveal('q'), rvP: () => endReveal('plan'), jNew: () => { keepJourney(); blankPlan(); closeSheet(); render(); openSetup(); }, jCopy: () => { keepJourney(); const j = loadJ(), x = j.list.find(y => y.id === j.cur); if (!x) return; const c = Object.assign({}, x, {id: 'j' + Date.now().toString(36), name: t('jr.copyOf', {n: x.name}).slice(0, 40), at: Date.now()}); j.list.push(c); saveJ(j); openJourneys2(); },
         sheetNo: goBack, rsYes: () => { const j = loadJ(); j.list = j.list.filter(x => x.id !== j.cur); saveJ(j); blankPlan(); closeSheet(); render(); openSetup(); }};
       if (byId[b.id]) byId[b.id]();
     });
@@ -3057,6 +3082,7 @@
     measure();
     if (comeBack()) return;
     applyTab();
+    if (ui.done && ui.flow){ setNo = ui.set; return drawSet(); }
     if (ui.done){ if (!loadJ().list.length) keepJourney(t('jr.first')); if (loadJ().list.length > 1) openJourneys(); return; }
     openSetup();
   }
