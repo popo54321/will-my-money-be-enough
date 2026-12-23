@@ -123,3 +123,4 @@ input[type=range]::-moz-range-track{height:10px;border-radius:5px;border:1px sol
 :root[data-skin] .tabs button[aria-selected="true"]{box-shadow:none;}
 @media (min-width:1000px){main{max-width:720px;}}
 .lvfoot{color:var(--ink);} .allranks > summary{min-height:44px;display:flex;align-items:center;}
+.ptr{padding:10px 0;border-bottom:1px dashed var(--line);} .ptr > div{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:4px;} .ptr span{font-weight:700;font-variant-numeric:tabular-nums;} .ptr small{display:block;color:var(--muted);font-size:.84rem;font-weight:600;}

@@ -1930,7 +1930,7 @@
     const jr = '<button type="button" class="jbtn" id="jBtn" aria-label="' + esc(t('jr.h')) + '" title="' + esc(t('jr.h')) + '">☰</button>';
     if (n === null){
       const left = setsLeft(), i = left.findIndex(x => x.length);
-      el.innerHTML = jr + '<button type="button" class="who" data-go="q">' + ic(null) + '<b>' + esc(t('who.h')) + '<small>' + esc(p.spend > 0 || p.noRetire ? t('who.left', {i: i < 0 ? 3 : i + 1}) : t('who.spend')) + '</small></b></button><button type="button" class="btn2" id="carryOn">' + esc(t(ui.step ? 'who.go' : 'who.go')) + '</button>';
+      el.innerHTML = jr + '<button type="button" class="who" data-go="q">' + ic(null) + '<b>' + esc(t('who.h')) + '<small>' + esc(p.spend > 0 || p.noRetire ? t('who.left', {i: i < 0 ? 3 : i + 1, n: i <= 0 ? 3 : left[i].length}) : t('who.spend')) + '</small></b></button><button type="button" class="btn2" id="carryOn">' + esc(t(ui.step ? 'who.go' : 'who.go')) + '</button>';
     } else {
       el.innerHTML = jr + '<button type="button" class="who" data-go="q">' + ic(n) + '<b>' + esc(t('rk.' + RANKS[n].k)) + '<small>' + esc(t('lvl', {n}) + (weak() ? ' · ' + t('who.begun') : '')) + '</small></b></button><strong>' + esc(right) + '</strong>';
     }
@@ -1977,12 +1977,12 @@
     if (weak()){
       const mid = Math.min(st.mid, 200), yrs = mid - p.retire, m0 = Math.min(st0.mid, 200) - state.p.retire;
       const next = [70, 80, 90, 100].find(a => a > p.retire && st.n[a] / 10000 < PASS);
-      const passed = [70, 80, 90, 100].filter(a => a > p.retire && st.n[a] / 10000 >= PASS), end = next || 100;
+      const passed = [70, 80, 90, 100].filter(a => a > p.retire && st.n[a] / 10000 >= PASS), end = !next ? 100 : (mid >= next && next < 100 ? next + 10 : next);
       const w = clamp((mid - p.retire) / (end - p.retire), 0.02, 1) * 100;
       el.innerHTML = '<h2 class="ansh">' + esc(tr ? t('wk.try', {a: isFinite(st.mid) ? ageOut(st.mid) : '100+'}) : t(p.X > 0 || p.start > 0 ? 'wk.h' : 'wk.h0')) + '</h2>' +
         '<p>' + (tr ? esc(t(yrs > m0 + 0.2 ? 'wk.up' : 'wk.same', {y: yearsTxt(yrs), z: yearsTxt(m0)})) : esc(t('wk.so', {y: yearsTxt(yrs), r: p.retire}))) + '</p>' +
         '<div class="yrs"><b style="width:' + w + '%"></b><span class="me" style="left:' + clamp(w, 6, 94) + '%">' + ic(n, '') + '</span><span style="left:0" class="l">' + p.retire + '</span>' +
-        passed.map(a => '<span style="left:' + ((a - p.retire) / (end - p.retire) * 100) + '%">' + a + ' ✓</span>').join('') + (passed.includes(end) ? '' : '<span class="r" style="left:100%">' + end + '</span>') + '</div>' +
+        passed.map(a => '<span style="left:' + ((a - p.retire) / (end - p.retire) * 100) + '%">' + a + ' ✓</span>').join('') + (end !== next && next ? '<span style="left:' + ((next - p.retire) / (end - p.retire) * 100) + '%">' + next + '</span>' : '') + (passed.includes(end) ? '' : '<span class="r" style="left:100%">' + end + '</span>') + '</div>' +
         '<p class="sm">' + esc(t('wk.half')) + ' ' + esc(st.bad < 100 ? t('wk.bad', {a: ageOut(st.bad)}) : '') + '</p>' +
         '<p class="sm"><b>' + esc(next ? t('wk.next', {a: next, c: pc(st.n[next] / 10000)}) : t('wk.all')) + '</b> ' + esc(next === 100 ? '' : t('wk.goal', {c: pc(st.chance)})) + '</p>' +
         (tr && st.mid < 100 ? '<p class="flag">' + esc(t('wk.gone', {a: ageOut(st.mid)})) + '</p>' : '') + sure;
@@ -2283,7 +2283,7 @@
     if (!cmp) cmp = ['bank', 'mix', 'world', 'gold'];
     let ids = cmp.filter(x => x !== cur); if (cur && ids.length < 4 && cmp.includes(cur) && !ids.includes('sp500')) ids = ids.concat('sp500');
     const all = PLACES.all.map(x => x.id).filter(x => ids.includes(x));
-    openSheet('cmp', t('ln.else'), '<p class="note">' + esc(t('cm.s')) + '</p><div id="cmBox"></div><button type="button" class="btn2 lg" id="cmPick">' + esc(t('cm.pick')) + '</button><p class="sm" style="margin-top:12px">' + esc(t('cm.f')) + '</p>', {again: openCompare});
+    openSheet('cmp', t('ln.else'), '<p><b>' + esc(t('cm.calm')) + '</b></p><p class="note">' + esc(t('cm.s')) + '</p><div id="cmBox"></div><button type="button" class="btn2 lg" id="cmPick">' + esc(t('cm.pick')) + '</button><p class="sm" style="margin-top:12px">' + esc(t('cm.f')) + '</p>', {again: openCompare});
     const p0 = state.p, mine = ++cmpRun, rows = [{id: null, name: t('cm.yours', {n: placeName(raw)})}].concat(all.map(id => ({id, name: t('pl.' + id)})));
     const draw = () => {
       const lo = p0.retire, hi = 105, at = a => clamp((Math.min(a, hi) - lo) / (hi - lo), 0, 1) * 100;
@@ -2370,7 +2370,8 @@
       if (S0.parts){
         const ps = S0.parts(p.X), H = p.years * 12;
         $('spParts').innerHTML = '<h3>' + esc(t('pt.h', {a: p.retire})) + '</h3><p class="note">' + esc(t('pt.s', {u: unitWords()})) + '</p>' + ps.map((x, i) => { const h = p.hold[i];
-          return '<div class="fact col"><span><b>' + esc(h.id === 'partner' ? t('ad.two') : h.id === 'own' ? t('pl.own') : t('pl.' + h.id)) + '</b><small>' + esc(t('pt.r', {a: mon(p, x.bad, H), b: mon(p, x.good, H)}) + (h.rule ? ' ' + (x.stop !== null ? t('pt.stop', {a: Math.round(x.stop), r: ruleTxt(p.parts[i].rule)}) : t('pt.nostop')) : '')) + '</small></span><b>' + esc(mon(p, x.mid, H)) + '</b></div>'; }).join('');
+          return '<div class="ptr"><b>' + esc(h.id === 'partner' ? t('ad.two') : h.id === 'own' ? t('pl.own') : t('pl.' + h.id)) + '</b><div>' + [['pt.bad', x.bad], ['pt.mid', x.mid], ['pt.good', x.good]].map(([k, v]) => '<span><small>' + esc(t(k)) + '</small>' + esc(mon(p, v, H)) + '</span>').join('') + '</div>' +
+            (h.rule ? '<small>' + esc(x.stop !== null ? t('pt.stop', {a: Math.round(x.stop), r: ruleTxt(p.parts[i].rule)}) : t('pt.nostop')) + '</small>' : '') + '</div>'; }).join('');
       }
       renderMC(p, R, Object.assign({}, st0, {fan: S0.fan(p.X)}));
     }, 30);
@@ -2423,13 +2424,15 @@
   function renderSmall(p){
     const el = $('smallQuests');
     // a weak plan gets these instead of the long list of what isn't enough
-    if (weak()) $('rpgNextNote').textContent = '';
+    if (weak()){ $('rpgNextNote').textContent = ''; $('rpgCheerNote').textContent = ''; }
+    // no praise for what hasn't been answered yet
+    if (g0('pay') === null) $('rpgGood').textContent = '';
     if (!weak() || p.noRetire){ el.innerHTML = ''; return; }
     const S = (g0('sSpend') || 0) + (g0('sDebtPay') || 0), C = g0('sCash') || 0, mth = new Date().toISOString().slice(0, 7), n = ui.months.length, done = ui.months.includes(mth), rows = [];
     rows.push([t('sq.pen'), t(p.incomes.length ? 'sq.pen.d' : 'sq.pen.s'), p.incomes.length ? '' : 'data-fold="fInc"', p.incomes.length ? '✓' : t('wy.add'), !!p.incomes.length]);
     if (S > 0) rows.push([t('sq.cash'), C >= S ? t('sq.cash.d') : t('sq.cash.s', {a: money(C), b: money(S)}), C >= S ? '' : 'data-fold="fMonth"', C >= S ? '✓' : t('sq.upd'), C >= S]);
-    if (p.X > 0) rows.push([t('sq.keep', {x: money(p.X)}), n >= 6 ? t('sq.keep.d') : t('sq.keep.s', {n}), n >= 6 || done ? '' : 'data-month', n >= 6 ? '✓' : (done ? '✓ ' + n + '/6' : t('sq.did')), n >= 6 || done]);
-    el.innerHTML = '<h3>' + esc(t('sq.h')) + '</h3><p class="note">' + esc(t('sq.s')) + '</p>' + rows.map(([a, b, at, l, ok]) => '<div class="go2"><p>' + esc(a) + '<small>' + esc(b) + '</small></p>' + (at ? '<button type="button" class="btn2" ' + at + '>' + esc(l) + '</button>' : '<span class="tick' + (ok ? ' on' : '') + '">' + esc(l) + '</span>') + '</div>').join('');
+    if (p.X > 0) rows.push([t('sq.keep', {x: money(p.X)}), n >= 6 ? t('sq.keep.d') : t('sq.keep.s', {n}), n >= 6 || done ? '' : 'data-month', n >= 6 ? '✓' : (done ? '✓ ' + n + '/6' : t('sq.did')), n >= 6 || done, n < 6]);
+    el.innerHTML = '<h3>' + esc(t('sq.h')) + '</h3><p class="note">' + esc(t('sq.s')) + '</p>' + rows.map(([a, b, at, l, ok, more]) => '<div class="go2"><p>' + esc(a) + '<small>' + esc(b) + (more ? ' <button type="button" class="linkbtn" data-month="past">' + esc(t('sq.past')) + '</button>' : '') + '</small></p>' + (at ? '<button type="button" class="btn2" ' + at + '>' + esc(l) + '</button>' : '<span class="tick' + (ok ? ' on' : '') + '">' + esc(l) + '</span>') + '</div>').join('');
   }
 
   /* ---------- journeys: several plans, each with its own name ---------- */
@@ -2703,7 +2706,7 @@
       if (d.nm){ const j = loadJ(), x = j.list.find(y => y.id === d.nm), v = $('nmIn').value.trim(); if (x && v){ x.name = v.slice(0, 40); saveJ(j); } return openJourneys2(); }
       if (d.jrm) return askDel(loadJ().list.find(y => y.id === d.jrm));
       if (d.jdel) return delJourney(d.jdel);
-      if (d.month !== undefined){ ui.months.push(new Date().toISOString().slice(0, 7)); saveAll(); return renderSmall(state.p); }
+      if (d.month !== undefined){ ui.months.push(d.month === 'past' ? 'before-' + ui.months.length : new Date().toISOString().slice(0, 7)); saveAll(); return renderSmall(state.p); }
       if (d.skin !== undefined) return pickSkin(d.skin);
       if (d.ch){
         const A = ui.a, s = STEPS[ui.step];
