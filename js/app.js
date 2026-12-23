@@ -2019,7 +2019,7 @@
     // Bitcoin's middle result hides its size, so count what goes in as well as what it's expected to become
     const btc = raw.place === 'btc' ? 1 : (p.parts && p.shares ? Math.max(...p.shares.filter(x => x.id === 'btc').map(x => Math.max(x.w, x.now)), (() => { const M = p.parts.reduce((s, h) => s + (+h.m || 0), 0); return M > 0 ? p.parts.filter(h => h.p === 'btc').reduce((s, h) => s + (+h.m || 0), 0) / M : 0; })()) : 0);
     if (raw.place !== 'split' && !place(raw.place) && p.growth > 0.08) return '<p class="flag">' + esc(t('pl.fast')) + '</p>';
-    return btc > 0.5 ? '<p class="flag">' + esc(t('pl.btc.w')) + '</p>' : (raw.place === 'bank' || raw.place === 'deposit' || raw.place === 'mmf' ? '<p class="sm">' + esc(t('pl.bank.w')) + '</p>' : '');
+    return btc > 0.5 ? '<p class="flag">' + esc(t('pl.btc.w')) + (raw.place === 'btc' && !trial.place ? ' <button type="button" class="linkbtn" data-pane="compare">' + esc(t('bs2.see')) + '</button>' : '') + '</p>' : (raw.place === 'bank' || raw.place === 'deposit' || raw.place === 'mmf' ? '<p class="sm">' + esc(t('pl.bank.w')) + '</p>' : '');
   }
   // for a weak plan: small steps that work, starting with what costs nothing
   // what has to be sorted before adding more to savings: a month that doesn't balance, or debt that costs more than savings grow
@@ -2324,13 +2324,20 @@
     const draw = () => {
       const low = weak(), lo = p0.retire, hi = low ? Math.min(105, Math.max(lo + 10, ...rows.map(r => r.st ? Math.min(r.st.good, 105) + 1 : 0))) : 105, at = a => clamp((Math.min(a, hi) - lo) / (hi - lo), 0, 1) * 100;
       if (open.id !== 'cmp') return;
-      $('cmBox').innerHTML = rows.map(r => '<div class="cmr"><p><b>' + esc(r.name) + '</b><span>' + (r.st ? esc(low ? t('cm.mid', {a: ageOut(r.st.mid) && r.st.mid < 100 ? ageOut(r.st.mid) : t('cm.past')}) : t('cm.c', {c: pc(r.st.chance)})) : esc(t('busy'))) + '</span></p>' + (r.st ? '<div class="cmb"><b style="left:' + at(r.st.bad) + '%;right:' + (100 - at(r.st.good)) + '%"></b><i style="left:' + clamp(at(r.st.mid), 2, 98) + '%"></i></div><small>' + esc(t('cm.t', {a: ageOut(r.st.bad) && r.st.bad < 100 ? ageOut(r.st.bad) : t('cm.past'), b: r.st.good < 100 ? ageOut(r.st.good) : t('cm.past')})) + (r.id === 'btc' ? ' ' + esc(t('cm.btc')) : '') + '</small>' : '<div class="cmb"></div>') + '</div>').join('') +
+      $('cmBox').innerHTML = rows.map(r => '<div class="cmr"><p><b>' + esc(r.name) + '</b><span>' + (r.st ? esc(low ? t('cm.mid', {a: ageOut(r.st.mid) && r.st.mid < 100 ? ageOut(r.st.mid) : t('cm.past')}) : t('cm.c', {c: pc(r.st.chance)})) : esc(t('busy'))) + '</span></p>' + (r.st ? '<div class="cmb"><b style="left:' + at(r.st.bad) + '%;right:' + (100 - at(r.st.good)) + '%"></b><i style="left:' + clamp(at(r.st.mid), 2, 98) + '%"></i></div><small>' + esc(t('cm.t', {a: ageOut(r.st.bad) && r.st.bad < 100 ? ageOut(r.st.bad) : t('cm.past'), b: r.st.good < 100 ? ageOut(r.st.good) : t('cm.past')})) + '</small>' + ((r.id || cur) === 'btc' && rows.every(x => x.st) ? bothSides(r.st, rows.filter(x => (x.id || cur) !== 'btc').map(x => x.st), p0) : '') : '<div class="cmb"></div>') + '</div>').join('') +
         '<div class="cms"><span>' + lo + '</span><span>' + Math.round((lo + Math.min(hi, 100)) / 2) + '</span><span>' + (hi > 100 ? '100+' : Math.round(hi)) + '</span></div>';
     };
     rows[0].st = st0; draw();
     const step = i => { if (mine !== cmpRun || open.id !== 'cmp' || i >= rows.length) return;
       const x = place(rows[i].id), p = parse(Object.assign(readRaw(), rawFor(x))); rows[i].st = market(p).run(p.X); draw(); setTimeout(() => step(i + 1), 0); };
     setTimeout(() => step(1), 40);
+  }
+  // Bitcoin, honestly: why people hope for it and what it usually does, from this person's own plan. Never a lecture.
+  function bothSides(st, others, p){
+    const cap = a => Math.min(a, 100), far = a => a < 100 ? t('bs2.to', {a: Math.floor(a)}) : t('bs2.past'), mids = others.map(x => cap(x.mid)).sort((a, b) => a - b), typical = mids[Math.floor(mids.length / 2)], best = Math.max(...others.map(x => x.good));
+    const up = join([t('bs2.up', {g: far(st.good)}), cap(st.good) >= cap(best) + 1 ? t('bs2.best') : '']);
+    const usual = join([t('bs2.mid', {m: far(st.mid)}), cap(st.mid) < typical - 2 ? t('bs2.less') : (cap(st.mid) <= typical + 2 ? t('bs2.same') : ''), st.bad - p.retire < 0.75 ? t('bs2.gone') : t('bs2.bad', {b: far(st.bad)})]);
+    return '<div class="sides"><p><b>' + esc(t('bs2.h1')) + '</b> ' + esc(up) + '</p><p><b>' + esc(t('bs2.h2')) + '</b> ' + esc(usual) + '</p>' + (weak() ? '<p>' + esc(t(p.stopped ? 'bs2.sureS' : 'bs2.sure')) + '</p>' : '') + '</div>';
   }
   function pickCompare(){
     const full = cmp.length >= 6;

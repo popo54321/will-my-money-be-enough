@@ -146,3 +146,4 @@ input[type=range]::-moz-range-track{height:10px;border-radius:5px;border:1px sol
 .big .strip strong{margin-left:auto;padding-right:8px;}
 .cheerup{margin:12px 0 0;font-size:1.08rem;font-weight:800;line-height:1.35;color:var(--keep-ink);} .cheerup:empty{display:none;}
 .tile.dash b{white-space:normal;overflow:visible;} .tile.dash b small{display:inline-block;}
+.sides{margin-top:8px;padding:10px 12px;border:1.5px solid var(--muted);border-radius:14px;font-size:.9rem;line-height:1.45;} .cmr .sides p{display:block;margin:0 0 6px;font-size:inherit;} .cmr .sides p:last-child{margin:0;}
