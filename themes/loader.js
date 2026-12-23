@@ -40,7 +40,10 @@
   // The language someone picked. Otherwise English for people who used the page before it had Thai, and the phone's own language for new ones.
   // ?lang=th in a link picks Thai once; the button at the top still changes it afterwards.
   var LANG_KEY = 'paying-in-lang-v1', ok = function (l) { return l === 'th' || l === 'en'; }, lang = q.get('lang');
-  try {
+  // Money Tracking has no Thai: English there, and the language picked on the website (same phone, same storage) is left alone
+  var inApp = !!q.get('look');
+  if (inApp) lang = 'en';
+  else try {
     if (ok(lang)){
       localStorage.setItem(LANG_KEY, lang);
       q.delete('lang'); history.replaceState(null, '', location.pathname + (String(q) ? '?' + q : '') + location.hash);

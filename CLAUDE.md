@@ -1,6 +1,6 @@
 # Notes for Claude Code
 
-> English and Thai. This is where the calculator is worked on; Money Tracking has an older copy until the owner is happy with this one. Its `scripts/sync_retire.py` expects the old page, so rewrite it at the next sync (much of what it patched in, such as the app’s look, themes, saving and sharing, is now built in here).
+> English and Thai. This is where the calculator is worked on. Money Tracking has a built-in copy in English: after a change here, run its `scripts/sync_retire.py` and release it there.
 
 ## What this is
 A static, no-build web app: plain HTML, CSS and JavaScript. Read `README.md` first.
@@ -54,7 +54,9 @@ A static, no-build web app: plain HTML, CSS and JavaScript. Read `README.md` fir
 - Never start a class or id with `adv`, `ad-`, `ads`, `banner` or `sponsor`: ad blockers hide them.
 - Names the page gives by itself (“My plan”) are saved as text: `OWN` and `named()` show them in the language in use, so keep `OWN` the same as the text files.
 - `js/sim.js` works a year at a time; `tests/sim.mjs` checks it. The first 1,000 futures and the seed match older versions.
-- Inside Money Tracking the page gets `?look=` and `?skin=`, no service worker, no theme picker, and saves files through `window.parent.mtCalcHost`.
+- Inside Money Tracking the page gets `?look=` and `?skin=` (`IN_APP`): English only, no language, theme or look buttons, no service worker. It talks to the app through `window.parent.mtCalcHost` (`HOST`): `saveFile`, `shareFile`, `holdings()` and `demo` (the app’s tour: example numbers, nothing read from or saved over the person’s own).
+- **Investments from the app** (`openApp()`): `holdings()` gives each one on its own as `{id, name, value, monthly, kind, by}`. They become parts of the split with `src` (the id) and `n` (the name), so an update changes only the values and keeps the kind, growth, monthly amount and stop rule. The website and the app share storage on the same phone, so never write the language from inside the app.
+- `settle()` joins parts in the same kind of place with the same growth and no stop rule, because they move together; `h.part` is the row it came from.
 - `sw.js`: add new files to `CORE` and raise `VERSION`. Only touch caches starting `wmmbe-`; Money Tracking shares the site.
 - `navigator.share` must run straight from the tap, so the picture is built ahead of time (`scheduleImage()`).
 - Text needs 4.5:1 and controls 3:1 in all 14 looks; tap targets 44 px.
