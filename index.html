@@ -42,6 +42,7 @@
       <div class="grid">
         <div class="field"><label for="age" data-l="f.age"></label><div class="box"><input id="age" data-save inputmode="numeric" autocomplete="off"></div></div>
         <div class="field"><label for="retire" data-l="f.retire"></label><div class="box"><input id="retire" data-save inputmode="numeric" autocomplete="off"></div></div>
+        <label class="tog" style="grid-column:1/-1;margin:0"><input type="checkbox" id="stopped" data-save> <span data-t="f.stopped"></span></label>
         <label class="tog" style="grid-column:1/-1;margin:0"><input type="checkbox" id="noRetire" data-save> <span data-t="f.noRetire"></span></label>
         <div class="field"><label for="spend" data-l="f.spend" data-h="f.spend.h"></label><div class="box"><input id="spend" data-save data-money inputmode="decimal" autocomplete="off" data-ph="none"></div></div>
       </div>
@@ -159,6 +160,8 @@
     <section class="panel rpgpanel" id="rpg">
       <p class="dlabel" data-t="adv.h"></p>
       <div class="rpgtop"><div class="rpgicon" id="rpgIcon"></div><div><p class="rpglvl" id="rpgLvl"></p><p class="rpgname" id="rpgName"></p><p class="rpgdesc" id="rpgDesc"></p></div></div>
+      <p class="cheerup" id="rpgUp"></p>
+      <p class="real amtrow" id="rpgReal"></p>
       <div class="ladders">
         <div class="ladder"><p><span data-t="adv.ret"></span><strong id="rpgRetName"></strong></p><div class="steps" id="rpgRetSteps"></div></div>
         <div class="ladder hl"><p><span data-t="adv.health"></span><strong id="rpgHealthName"></strong></p><div class="steps" id="rpgHealthSteps"></div></div>
@@ -420,6 +423,7 @@
 </div>
 <script src="js/i18n/en.js"></script>
 <script src="js/icons.js"></script>
+<script src="themes/lines.js"></script>
 <script src="themes/loader.js"></script>
 <script src="js/places.js"></script>
 <script src="js/sim.js"></script>

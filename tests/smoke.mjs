@@ -12,7 +12,7 @@ const open = async (name, q = '', before) => {
   await g.goto(url + q); await g.waitForTimeout(500);
   g.text = s => g.locator(s).first().innerText(); g.until = f => g.waitForFunction(f, null, { timeout: 15000 });
   g.clean = async w => {
-    const t = await g.evaluate(() => document.body.innerText), raw = [...new Set(t.match(/\b[a-zA-Z]{1,6}(?:\.[a-zA-Z0-9]+){1,3}\b/g) || [])].filter(k => k !== 'e.g');
+    const t = await g.evaluate(() => document.body.innerText), raw = [...new Set(t.match(/\b[a-zA-Z]{1,6}(?:\.[a-zA-Z0-9]+){1,3}\b/g) || [])].filter(k => k !== 'e.g' && k !== 'J.P');
     if (raw.length) g.fail(`${w}: text missing for ${raw.join(', ')}`); if (/\{\w+\}|NaN|undefined|Infinity/.test(t)) g.fail(`${w}: something wasn't filled in`);
     if (await g.evaluate(() => document.documentElement.scrollWidth > innerWidth)) g.fail(`${w}: wider than the screen`);
   };
@@ -29,6 +29,9 @@ const chips = async (g, o) => { for (const [k, v] of Object.entries(o)) await g.
 const LIFE = { sJob: 'steady', sHouse: 'rent', sCar: 'none', sCarNeed: 'no', sDeps: 'no', sKids: 'no', sBig: 'no', sWill: 'yes' }, INS = { sHealth: 'yes', sHomeIns: 'contents', sIncomeIns: 'yes', sCritical: 'yes', sAccident: 'yes' };
 const pctOf = s => parseFloat((s.match(/([\d.]+)%/) || [])[1]);
 
+// the fun lines never talk about money, so they can't be wrong about anyone
+{ const { readFileSync } = await import('node:fs'), w = { MMA: {} }; new Function('window', readFileSync(new URL('../themes/lines.js', import.meta.url), 'utf8'))(w);
+  for (const [k, l] of Object.entries(w.MMA.lines)) { if (l.length !== 30 || new Set(l).size !== 30) { bad++; console.error(`✗ ${k} needs 30 different lines`); } l.filter(x => /\b(saved|savings|debts?|money|cash|purse|poor|rich|owes?|invest\w*|retire\w*|broke|afford)\b/i.test(x)).forEach(x => { bad++; console.error(`✗ ${k}: a fun line about money: ${x}`); }); } }
 const walks = {
   async 'first visit to adventurer'() {
     const g = await open('first visit to adventurer'); await next(g); await next(g);
@@ -38,8 +41,8 @@ const walks = {
     await g.click('#qBack'); await g.click('#qBack'); await setup(g); await g.clean('my plan');
     await g.click('#carryOn'); await g.click('#setGo'); if (!(await g.text('#qErr'))) g.fail('open questions were skipped');
     await g.fill('#sIncome', '5,000'); await g.fill('#sCash', '20,000'); await g.waitForTimeout(100); await g.click('#setGo'); await chips(g, LIFE); await g.click('#setGo'); await chips(g, INS); await g.click('#setGo');
-    await g.fill('#rvName', 'Beach house'); if (!/The Hero/.test(await g.text('#setup'))) g.fail('expected The Hero, got ' + await g.text('#setup'));
-    await g.click('#rvQ'); await g.waitForTimeout(1500); await g.clean('quests');
+    await g.fill('#rvName', 'Beach house'); if (!/Level 17/.test(await g.text('#setup'))) g.fail('expected level 17, got ' + await g.text('#setup'));
+    if (!/the crown is yours/.test(await g.text('#setup'))) g.fail('no encouragement for the level'); if (!/You have 10,000 saved and add 1,500 a month/.test(await g.text('#setup'))) g.fail('the reveal doesn’t show their real numbers'); await g.click('#rvQ'); await g.waitForTimeout(1500); await g.clean('quests');
     if (await g.locator('#rankGrid .rk').count() !== 30) g.fail('there should be 30 adventurers');
     // trying a change leaves the plan alone until it's kept
     await g.click('#tabPlan'); await g.click('[data-ed=X]'); await g.click('[data-tg="0.8"]'); await g.until(() => /Level \d+ →/.test(document.getElementById('edChg').textContent));
@@ -93,6 +96,23 @@ const walks = {
     await g.click('[data-ed=start]'); await g.fill('#stIn', '26,000'); await g.click('#stSave'); await g.waitForTimeout(300); if (!/1,000 further/.test(await g.text('#done'))) g.fail('no word on the new savings'); await g.click('#undoBtn'); await g.waitForTimeout(200); if (await g.inputValue('#start') !== '25,000') g.fail('undo didn’t undo');
     // a cost the money can't cover counts as running out, on both kinds of sums
     await g.evaluate(() => { const s = document.getElementById('on1Amt'); s.value = '9,000,000'; document.getElementById('on1Age').value = '45'; s.dispatchEvent(new Event('input', { bubbles: true })); }); await g.waitForTimeout(400); if (!/under 0.1%/.test(await g.text('#answer'))) g.fail('a cost that can’t be paid was forgiven');
+  },
+  async 'retired, no pay'() {
+    const g = await open('retired, no pay'); await next(g); await g.fill('#qIn', '70'); await next(g); await g.click('[data-ch=stopped]'); await g.waitForTimeout(60); await g.fill('#qIn', '28000'); await next(g); await g.click('[data-ch=same]'); await next(g); await g.fill('#qIn', '2200000'); await next(g); await g.click('.setup [data-pl=mix]'); await next(g);
+    if (!/other money/.test(await g.text('#qH'))) g.fail('someone who has stopped was asked what they add'); await g.click('[data-ch=yes]'); await g.fill('#qAmt', '9000'); await g.fill('#qAge', '65'); await next(g); await g.waitForTimeout(700); await g.clean('retired plan');
+    if (!/Stopped/.test(await g.text('#tiles'))) g.fail('the plan doesn’t say they’ve stopped'); if (/Stop work at|more a month/.test(await g.text('#pagePlan'))) g.fail('a retired person was told to work longer or add more');
+    await g.click('#carryOn'); await g.fill('#sIncome', '0'); await g.fill('#sCash', '300,000'); await g.waitForTimeout(100); await g.click('#setGo'); await chips(g, { ...LIFE, sJob: 'no', sHouse: 'own' }); await g.click('#setGo'); await chips(g, { ...INS, sHomeIns: 'yes' }); await g.click('#setGo'); await g.waitForTimeout(200);
+    if (!/Level \d+/.test(await g.text('#setup'))) g.fail('no pay should not stop anyone meeting their adventurer'); await g.click('#rvQ'); await g.waitForTimeout(900); await g.clean('retired quests'); if (/Invest [\d,]+ a month|In crisis/.test(await g.text('#pageQ'))) g.fail('a retired person got a working person’s advice');
+  },
+  async 'debt before saving'() {
+    const g = await open('debt before saving'); await setup(g, { age: '37', now: '20000', later: 'same', saved: '5000', place: 'btc', add: '1000' }); await g.click('#carryOn'); await g.fill('#sIncome', '34,000'); await g.fill('#sCash', '500'); await g.click('#setIn .more summary'); await g.fill('#sDebtPay', '9,000'); await g.fill('#sDebt', '480,000'); await g.fill('#sRate', '25'); await g.waitForTimeout(150); await g.click('#setX'); await g.waitForTimeout(700);
+    const w = await g.text('#ways'); if (!/First, clear the 25% debt/.test(w) || !/growing/.test(w)) g.fail('dear, growing debt should come first'); if (/more a month/.test(w)) g.fail('told to add more while in dear debt'); await g.click('#tabQ'); await g.waitForTimeout(900); const q = await g.text('#pageQ'); if (/Keep adding/.test(q) || /Invest [\d,]+ a month instead/.test(q)) g.fail('quests put saving before dear debt');
+    await g.click('#tabPlan'); await g.click('[data-pane=compare]'); await g.waitForTimeout(1500); if (/% to 100/.test(await g.text('#cmBox'))) g.fail('on a weak plan tiny chances make the wildest place look best');
+  },
+  async 'very large text'() {
+    const g = await open('very large text', '', () => document.addEventListener('DOMContentLoaded', () => { document.documentElement.style.fontSize = '175%'; document.body.style.fontSize = '1rem'; })); await g.setViewportSize({ width: 360, height: 740 });
+    const fits = async w => { await g.clean(w); const x = await g.evaluate(() => [...document.querySelectorAll('button,b,h1,h2,p,small,span,label')].filter(e => e.checkVisibility() && e.innerText.trim() && !e.closest('svg,[aria-hidden=true],.sr,details:not([open]) > :not(summary)') && (e.getBoundingClientRect().right > innerWidth + 1 || (e.matches('button') && e.scrollWidth > e.clientWidth + 2))).map(e => e.innerText.slice(0, 30))); if (x.length) g.fail(`${w}: doesn’t fit: ${x.slice(0, 4).join(' / ')}`); };
+    await fits('welcome'); if (!(await g.evaluate(() => document.documentElement.classList.contains('big')))) g.fail('the large-text layout didn’t switch on'); await setup(g, { saved: '1400000', add: '5000', now: '20000' }); await fits('plan'); await g.click('[data-ed=X]'); await fits('editor'); await g.click('#sheetX'); await g.click('[data-ed=place]'); await fits('places'); await g.click('#sheetX'); await g.click('#carryOn'); await fits('set 1'); await g.click('#setX'); await g.click('#tabQ'); await fits('quests'); await g.click('#tabDet'); await fits('details');
   },
   async 'God Emperor, theme and example'() {
     const g = await open('God Emperor, theme and example'); await g.click('#qEx'); await g.waitForTimeout(400); if (!/example/i.test(await g.text('#exBar'))) g.fail('example numbers need a label');

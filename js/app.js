@@ -176,10 +176,11 @@
     const has = k => g(k, null) !== null;
     const age = Math.round(clamp(g('age', 30), 0, 95));
     // never retiring: work and invest to the year before the goal age
-    const noRetire = !!raw.noRetire;
+    const stopped = !!raw.stopped, noRetire = !!raw.noRetire && !stopped;
     const retireIn = noRetire ? GOAL - 1 : Math.round(clamp(g('retire', 60), 1, GOAL - 1));
-    const badRetire = retireIn <= age;
-    const years = badRetire ? 1 : retireIn - age;
+    // already stopped: the money pays for life from today
+    const badRetire = !stopped && retireIn <= age;
+    const years = stopped ? 0 : (badRetire ? 1 : retireIn - age);
     const retire = age + years;
     const two = !!raw.two;
     const pAge = two ? Math.round(clamp(g('pAge', age), 0, 100)) : age;
@@ -206,7 +207,7 @@
     return settle(blendGrowth({
       start: Math.max(0, g('start', 0)), X: Math.max(0, g('monthly', 0)), raise: clamp(g('raise', 0), -10, 20) / 100,
       infl: clamp(g('infl', 0), 0, 25) / 100, growth: clamp(g('growth', 0), -20, 40) / 100, growthR: clamp(g('growth2', 0), -20, 40) / 100,
-      age, years, retire, badRetire, noRetire, spend: Math.max(0, g('spend', 0)),
+      age, years, retire, badRetire, noRetire, stopped, spend: Math.max(0, g('spend', 0)),
       fees: clamp(g('fees', 0), 0, 10) / 100, tax: clamp(g('tax', 0), 0, 90) / 100, legacy: Math.max(0, g('legacy', 0)),
       steps, incomes, oneoffs,
       two, pAge, pRetire, badPartner, pStart: two ? Math.max(0, g('pStart', 0)) : 0, pX: two ? Math.max(0, g('pMonthly', 0)) : 0,
@@ -306,7 +307,7 @@
   // the same plan with something changed: amount, retirement age, spending
   function vary(p, o){
     const n = Object.assign({}, p, o);
-    if (o.retire !== undefined) n.years = Math.max(1, n.retire - n.age);
+    if (o.retire !== undefined) { n.years = Math.max(1, n.retire - n.age); n.stopped = false; }
     if (o.spend !== undefined && p.spend > 0 && o.steps === undefined) n.steps = p.steps;
     if (p.parts && (o.X !== undefined || o.retire !== undefined || o.start !== undefined)) settle(n);
     return n;
@@ -574,7 +575,7 @@
     const r = how.done[st], pp = how.p;
     if (!r) return t('busy');
     const ways = [];
-    if (r.x !== null) ways.push(t(pp.pay > 0 && r.x > pp.pay ? 'how.xOver' : 'how.x', {x: money(r.x)}));
+    if (r.x !== null && !(pp.pay > 0 && r.x > pp.pay) && !pp.stopped) ways.push(t('how.x', {x: money(r.x)}));
     if (r.a !== null) ways.push(t('how.a', {a: r.a}));
     if (r.y !== null) ways.push(t('how.y', {y: money(r.y)}));
     return ways.length ? t('lv.howT', {ways: ways.join(t('lv.howOr'))}) : t('lv.howNone');
@@ -1066,7 +1067,9 @@
         else {
           const to = RANKS[rankOf(rl + 1, hl)];
           let text;
-          if (rl === 1) text = R.payL === null ? t('quest.ret1.imp', {L}) : join([t('quest.ret1', {x: money(R.payL), now: money(p.X), L}), overPay(p, R.payL)]);
+          const want = rl === 1 ? R.payL : (lastQuest && lastQuest.res.X) || 0, far = p.stopped || want === null || (c.left !== null && want - p.X > Math.max(0, c.left));
+          if (far && (rl === 1 || want)) text = t(p.stopped ? 'quest.retS' : 'quest.far');
+          else if (rl === 1) text = R.payL === null ? t('quest.ret1.imp', {L}) : join([t('quest.ret1', {x: money(R.payL), now: money(p.X), L}), overPay(p, R.payL)]);
           else if (lastQuest === undefined) text = t('busy');
           else if (!lastQuest || lastQuest.res.impossible) text = t('quest.retImp');
           else if (lastQuest.res.ok || lastQuest.res.X <= p.X) text = t('quest.retClose');
@@ -1146,7 +1149,7 @@
   }
   const waysText = (w, down) => {
     const pp = rkCtx.p, ways = [];
-    if (w.x !== null) ways.push(down ? (w.x <= 0 ? t('dn.x0') : t('dn.x', {x: money(w.x)})) : t(pp.pay > 0 && w.x > pp.pay ? 'how.xOver' : 'how.x', {x: money(w.x)}));
+    if (w.x !== null && !(!down && ((pp.pay > 0 && w.x > pp.pay) || pp.stopped))) ways.push(down ? (w.x <= 0 ? t('dn.x0') : t('dn.x', {x: money(w.x)})) : t('how.x', {x: money(w.x)}));
     if (w.a !== null) ways.push(t('how.a', {a: w.a}));
     if (w.y !== null) ways.push(t('how.y', {y: money(w.y)}));
     return ways.length ? ways.join(t('lv.howOr')) : t(down ? 'rk.downNone' : 'rk.mix');
@@ -1375,7 +1378,7 @@
     $('sIncome').closest('.field').querySelector('label').innerHTML = esc(t(p.two ? 'pay.l2' : 'pay.l1')) + '<span class="hint">' + esc(t('pay.h')) + '</span>';
     const homePay = raw.sHouse === 'mortgage' ? g('sHomePay') : null, carPay = raw.sCar === 'loan' ? g('sCarPay') : null;
     // the home and car loans are part of the debt repayments; if the total typed is smaller, use the two together
-    const I = g('pay'), S = g('sSpend'), DP = Math.max(g('sDebtPay') || 0, (homePay || 0) + (carPay || 0)), M = g('sMortgage') || 0, CD = g('sCarDebt') || 0, D = Math.max(g('sDebt') || 0, M + CD), rate = g('sRate') || 0, C = g('sCash') || 0;
+    const pays = g('pay'), I = pays === null ? null : pays + p.incomes.filter(x => x.from <= (x.who === 'partner' ? p.pAge : p.age) && (x.to === null || x.to > p.age)).reduce((a, x) => a + x.amt, 0), S = g('sSpend'), DP = Math.max(g('sDebtPay') || 0, (homePay || 0) + (carPay || 0)), M = g('sMortgage') || 0, CD = g('sCarDebt') || 0, D = Math.max(g('sDebt') || 0, M + CD), rate = g('sRate') || 0, C = g('sCash') || 0;
     const X = xTotal(p);
     const today = [];
     ITEMS = [];
@@ -1388,7 +1391,7 @@
     let fs, fh, ft;
     if (p.noRetire){ fs = 'bad'; fh = t('fut.never.h'); ft = t('fut.never.t'); }
     else if (!goal){ fs = 'na'; fh = t('fut.noGoal.h'); ft = t('fut.noGoal.t'); }
-    else if (!steadyOk){ fs = 'bad'; fh = t('fut.bad.h'); ft = goneBy(R, R.keep) ? t('fut.bad.t', {A: ageText(R.keep.out, p), L}) : t('fut.short.t', {L}); }
+    else if (!steadyOk){ fs = 'bad'; fh = t('fut.bad.h'); ft = goneBy(R, R.keep) ? t('fut.bad.t', {A: lastMC && isFinite(lastMC.mid) ? t('about.age', {a: Math.floor(lastMC.mid)}) : ageText(R.keep.out, p), L}) : t('fut.short.t', {L}); }
     else if (lastChance !== null && lastChance < PASS){
       // steady growth says it lasts, bumpy markets say often not: say so, with the age it runs out in a bad run
       fs = 'ok'; fh = t('fut.ok.h');
@@ -1418,13 +1421,19 @@
 
     // ---- today ----
     // gap: what's left before investing; short there is a crisis, short only because of investing is important
-    const gap = (I !== null && S !== null) ? I - S - DP : null, left = gap === null ? null : gap - X;
+    const living = p.stopped || (pays === 0 && p.start > 0);
+    const gap = (I !== null && S !== null) ? (living ? Math.max(0, I - S - DP) : I - S - DP) : null, left = gap === null ? null : gap - X;
     if (left === null) miss('Left', t('m.left.na'));
+    else if (living && I - S - DP < 0) today.push(setCheck('Left', p.start + C >= (S + DP - I) * 60 ? 'good' : 'ok', t('m.left.living', {x: money(S + DP - I)})));
     else if (gap < 0) today.push(setCheck('Left', 'bad', t('m.left.crisis', {x: money(-gap)}), true, 3));
     else if (left < 0) today.push(setCheck('Left', 'bad', t('m.left.inv', {i: money(X), x: money(-left), y: money(Math.floor(gap / 10) * 10)}), true, 2));
     else if (left < 0.05 * I) today.push(setCheck('Left', 'ok', t('m.left.ok', {x: money(left)})));
     else today.push(setCheck('Left', 'good', t('m.left.good', {x: money(left)})));
-    if (!I) { miss('Rate', t('m.na.pay')); miss('Debt', t('m.na.pay')); }
+    if (I === null) { miss('Rate', t('m.na.pay')); miss('Debt', t('m.na.pay')); }
+    else if (I <= 0 || p.stopped){
+      setCheck('Rate', 'na', '', false);
+      today.push(setCheck('Debt', DP <= 0 ? 'good' : 'bad', t(DP <= 0 ? 'm.debt.none' : 'm.debt.nopay', {x: money(DP)}), true, 2));
+    }
     else {
       const r = X / I;
       today.push(setCheck('Rate', r >= 0.15 ? 'good' : (r >= 0.10 ? 'ok' : 'bad'), t('m.rate.t', {p: pct(r)})));
@@ -1436,13 +1445,14 @@
     const O = Math.max(0, D - M);
     if (O <= 0){ today.push(setCheck('Other', 'good', t('m.exp.none'))); setCheck('Exp', 'na', '', false); }
     else {
-      if (!I) miss('Other', t('m.na.pay'));
+      if (I === null) miss('Other', t('m.na.pay'));
+      else if (I <= 0) today.push(setCheck('Other', 'ok', t('m.other.nopay', {x: money(O)})));
       // the car loan has its own check (with the car), so judge the rest: cards and other loans
       else if (CD > 0 && O - CD <= 0) today.push(setCheck('Other', 'good', t('m.other.carOnly', {c: money(CD)})));
       else { const n = (O - CD) / I; today.push(setCheck('Other', n <= 3 ? 'good' : (n <= 12 ? 'ok' : 'bad'), CD > 0 ? t('m.other.tCar', {x: money(O), c: money(CD), n: Math.round(n * 10) / 10}) : t('m.other.t', {x: money(O), n: Math.round(n * 10) / 10}))); }
       // interest above the growth needs attention; at credit-card rates (15% or more) it's urgent
       const dear = rate / 100 > p.growth;
-      today.push(setCheck('Exp', dear ? 'bad' : 'good', join([t(dear ? 'm.exp.bad' : 'm.exp.good', {r: pct(rate / 100), g: pct(p.growth)}), dear && rate >= 15 ? t('m.exp.u') : '']), true, rate >= 15 ? 3 : 2));
+      today.push(setCheck('Exp', dear ? 'bad' : 'good', join([t(dear ? 'm.exp.bad' : 'm.exp.good', {r: pct(rate / 100), g: pct(p.growth)}), dear && rate >= 15 ? t('m.exp.u') : '', O > 0 && DP > 0 && O * rate / 1200 > DP ? t('m.exp.grow', {a: money(O * rate / 1200), b: money(DP)}) : '']), true, rate >= 15 ? 3 : 2));
     }
 
     // ---- today vs tomorrow ----
@@ -1479,7 +1489,8 @@
     $('fdHomePay').hidden = $('rwHomePay').hidden = house !== 'mortgage';
     if (house === 'mortgage'){
       if (homePay === null) miss('HomePay', t('m.home.na'));
-      else if (!I) miss('HomePay', t('m.na.pay'));
+      else if (I === null) miss('HomePay', t('m.na.pay'));
+      else if (I <= 0) today.push(setCheck('HomePay', 'ok', t('m.debt.nopay', {x: money(homePay)})));
       else {
         const r = homePay / I, st = (r > 0.4 || (left !== null && left < 0 && r > 0.3)) ? 'bad' : (r > 0.3 ? 'ok' : 'good'), withDebt = st === 'bad' && debtBad();
         today.push(setCheck('HomePay', st, join([t('m.home.' + st, {p: pct(r)}), withDebt ? t('m.loan.with') : ''])));
@@ -1489,7 +1500,8 @@
     $('fdCarPay').hidden = $('rwCarPay').hidden = car !== 'loan';
     if (car === 'loan'){
       if (carPay === null) miss('CarPay', t('m.car.na'));
-      else if (!I) miss('CarPay', t('m.na.pay'));
+      else if (I === null) miss('CarPay', t('m.na.pay'));
+      else if (I <= 0) today.push(setCheck('CarPay', 'ok', t('m.debt.nopay', {x: money(carPay)})));
       else {
         const r = carPay / I, st = (r > 0.2 || (left !== null && left < 0 && r > 0.1)) ? 'bad' : (r > 0.1 ? 'ok' : 'good'), withDebt = st === 'bad' && debtBad();
         // what's still owed, and roughly how long at this repayment (car loans here usually quote the balance with interest included)
@@ -1590,14 +1602,14 @@
     // what's already going well, before the problems (only when there are problems to balance)
     const GOOD = ['Job', 'Left', 'Cash', 'Exp', 'Debt', 'HomePay', 'Rate', 'Fit', 'Health', 'Life', 'Other', 'Will'];
     const st = k => { const it = ITEMS.find(i => i.key === k); return it ? it.st : null; };
-    const goods = GOOD.filter(k => st(k) === 'good').slice(0, 2).map(k => t('good.' + k));
+    const goods = GOOD.filter(k => st(k) === 'good' && !(st('Exp') === 'bad' && (k === 'Debt' || k === 'Other'))).slice(0, 2).map(k => t('good.' + k));
     const hasProblems = ITEMS.some(i => i.st === 'ok' || i.st === 'bad');
     $('rpgGood').textContent = goods.length && hasProblems ? t('good.t', {items: goods.join(t('good.and'))}) : '';
     // when several things need attention, point at the few that matter most: the heaviest first
     const wt = weights(ITEMS), all = wt[3].concat(wt[2], wt[1]), bads = all.slice(0, 3).map(i => i.key);
     $('startHere').hidden = all.length < 2;
     $('startList').innerHTML = bads.map(k => { const row = $('rw' + k); return '<li><button type="button" class="linkbtn" data-fix="' + k + '">' + esc(row ? row.querySelector('.q').textContent : k) + '</button></li>'; }).join('');
-    return Object.assign({fs, missing, cnt, gap, left, steadyOk}, adv);
+    return Object.assign({DP, I, S, dear: O > 0 && rate / 100 > p.growth ? rate : 0, grows: O > 0 && DP > 0 && O * rate / 1200 > DP, fs, missing, cnt, gap, left, steadyOk}, adv);
   }
   // three tabs: My plan (your numbers and the answer), My details (every question) and Quests (your adventurer)
   const TABS = {plan: ['pagePlan', 'tabPlan'], det: ['pageDet', 'tabDet'], q: ['pageQ', 'tabQ']};
@@ -1791,7 +1803,7 @@
     let p = parse(raw);
     const o = {};
     if (tl.X !== undefined) o.X = tl.X;
-    if (tl.retire !== undefined && !p.noRetire) o.retire = Math.max(p.age + 1, tl.retire);
+    if (tl.retire !== undefined && !p.noRetire && !p.stopped) o.retire = Math.max(p.age + 1, tl.retire);
     if (tl.spend !== undefined) o.spend = tl.spend;
     return Object.keys(o).length ? vary(p, o) : p;
   }
@@ -1801,7 +1813,7 @@
   function render(){
     const raw = readRaw(), p = parse(raw);
     token++;
-    $('retire').disabled = p.noRetire;
+    $('retire').disabled = p.noRetire || p.stopped; $('noRetire').disabled = p.stopped;
     unitCash = ui.unit === 'cash';
     $('partner').hidden = !p.two;
     document.querySelectorAll('.pgrow').forEach(el => el.hidden = !!raw.pSame);
@@ -1941,7 +1953,7 @@
   const TILES = [['start', 'n.start'], ['X', 'n.add'], ['retire', 'n.retire'], ['spend', 'n.spend']];
   function paintTiles(){
     const p = state.p, raw = readRaw(), q = tr ? tr.p : p;
-    const val = (k, pp) => k === 'start' ? money(pp.start) : k === 'X' ? money(pp.X) : k === 'retire' ? (pp.noRetire ? t('n.never') : String(pp.retire)) : money(pp.spend);
+    const val = (k, pp) => k === 'start' ? money(pp.start) : k === 'X' ? money(pp.X) : k === 'retire' ? (pp.noRetire ? t('n.never') : pp.stopped ? t('n.stopped') : String(pp.retire)) : money(pp.spend);
     $('tiles').innerHTML = TILES.map(([k, l]) => {
       const on = trial[k] !== undefined;
       return '<button type="button" class="tile' + (on ? ' dash' : '') + '" data-ed="' + k + '"><small>' + esc(t(l)) + '</small><b>' + esc(val(k, on ? q : p)) + (on ? ' <small>' + esc(t('was', {x: val(k, p)})) + '</small>' : '') + '</b>' +
@@ -1983,12 +1995,12 @@
       const passed = [70, 80, 90, 100].filter(a => a > p.retire && st.n[a] / 10000 >= PASS), end = !next ? 100 : (mid >= next && next < 100 ? next + 10 : next);
       const w = clamp((mid - p.retire) / (end - p.retire), 0.02, 1) * 100;
       el.innerHTML = '<h2 class="ansh">' + esc(tr ? t('wk.try', {a: isFinite(st.mid) ? ageOut(st.mid) : '100+'}) : t(p.X > 0 || p.start > 0 ? 'wk.h' : 'wk.h0')) + '</h2>' +
-        '<p>' + (tr ? esc(t(yrs > m0 + 0.2 ? 'wk.up' : 'wk.same', {y: yearsTxt(yrs), z: yearsTxt(m0)})) : esc(t('wk.so', {y: yearsTxt(yrs), r: p.retire}))) + '</p>' +
+        '<p>' + (tr ? esc(t(yrs > m0 + 0.2 ? 'wk.up' : 'wk.same', {y: yearsTxt(yrs), z: yearsTxt(m0)})) : esc(t(p.stopped ? 'wk.soS' : 'wk.so', {y: yearsTxt(yrs), r: p.retire}) + (p.incomes.length ? ' ' + t('wk.pen', {x: money(p.incomes.reduce((a, x) => a + (x.to === null || x.to > st.mid ? x.amt : 0), 0)), y: money(p.spend)}) : ''))) + '</p>' +
         '<div class="yrs"><b style="width:' + w + '%"></b><span class="me" style="left:' + clamp(w, 6, 94) + '%">' + ic(n, '') + '</span><span style="left:0" class="l">' + p.retire + '</span>' +
         passed.map(a => '<span style="left:' + ((a - p.retire) / (end - p.retire) * 100) + '%">' + a + ' ✓</span>').join('') + (end !== next && next ? '<span style="left:' + ((next - p.retire) / (end - p.retire) * 100) + '%">' + next + '</span>' : '') + (passed.includes(end) ? '' : '<span class="r" style="left:100%">' + end + '</span>') + '</div>' +
         '<p class="sm">' + esc(t('wk.half')) + ' ' + esc(st.bad < 100 ? t('wk.bad', {a: ageOut(st.bad)}) : '') + '</p>' +
         '<p class="sm"><b>' + esc(next ? t('wk.next', {a: next, c: pc(st.n[next] / 10000)}) : t('wk.all')) + '</b> ' + esc(next === 100 ? '' : t('wk.goal', {c: pc(st.chance)})) + '</p>' +
-        (tr && st.mid < 100 ? '<p class="flag">' + esc(t('wk.gone', {a: ageOut(st.mid)})) + '</p>' : '') + sure;
+        (tr && st.mid < 100 ? '<p class="flag">' + esc(t('wk.gone', {a: ageOut(st.mid)}) + (p.incomes.some(x => x.to === null || x.to > st.mid) ? ' ' + t('wk.pen', {x: money(p.incomes.filter(x => x.to === null || x.to > st.mid).reduce((a, x) => a + x.amt, 0)), y: money(p.spend)}) : '')) + '</p>' : '') + sure;
       if (!tr) paintWays();
       return;
     }
@@ -2009,6 +2021,13 @@
     return btc > 0.5 ? '<p class="flag">' + esc(t('pl.btc.w')) + '</p>' : (raw.place === 'bank' || raw.place === 'deposit' || raw.place === 'mmf' ? '<p class="sm">' + esc(t('pl.bank.w')) + '</p>' : '');
   }
   // for a weak plan: small steps that work, starting with what costs nothing
+  // what has to be sorted before adding more to savings: a month that doesn't balance, or debt that costs more than savings grow
+  function firstThing(){
+    const x = sum0; if (!x || x.I === null || x.S === null) return null;
+    if (x.left !== null && x.left < 0) return {k: 'fMonth', h: t('ft.month'), s: t('ft.month.s', {x: money(-x.left)})};
+    if (x.dear) return {k: 'fDebt', h: t('ft.debt', {r: pct(x.dear / 100)}), s: t(x.grows ? 'ft.grow.s' : 'ft.debt.s')};
+    return null;
+  }
   let waysFor = -1, waysRows = null;
   function paintWays(){
     const W = $('ways'), p = state.p;
@@ -2017,15 +2036,17 @@
       const mine = token;
       setTimeout(() => {
         if (mine !== token) return;
-        const rows = [], last = st => isFinite(st.mid) && st.mid < 100 ? t('wy.to', {a: ageOut(st.mid)}) : t('wy.100');
-        [5, 7].forEach(d => { const a = p.retire + d; if (a <= 75 && a < GOAL - 5){ const q = vary(p, {retire: a}); rows.push([t('wy.work', {a, b: p.retire}), last(market(q).run(q.X)), {retire: a}]); } });
+        const rows = [], last = (st, r) => isFinite(st.mid) && st.mid < 100 ? t('wy.to', {a: ageOut(st.mid), y: yearsTxt(st.mid - r)}) : t('wy.100');
+        const less = tidy(p.spend * 0.9); if (less > 0 && less < p.spend){ const q = vary(p, {spend: less}); rows.push([t('wy.less', {x: money(less), y: money(p.spend)}), last(market(q).run(q.X), p.retire), {spend: less}]); }
+        if (!p.stopped) [5, 7].forEach(d => { const a = p.retire + d; if (a <= 75 && a < GOAL - 5){ const q = vary(p, {retire: a}); rows.push([t('wy.work', {a, b: p.retire}), last(market(q).run(q.X), a), {retire: a}]); } });
         const more = Math.max(10, tidy(Math.max(p.X * 0.125, 10))), s2 = S0.run(p.X + more), mth = Math.round((s2.mid - st0.mid) * 12);
-        if (isFinite(mth) && mth > 0) rows.push([t('wy.more', {x: money(more)}), t(mth === 1 ? 'wy.mth1' : 'wy.mth', {n: mth}), {X: p.X + more}]);
+        if (isFinite(mth) && mth > 0 && !p.stopped && !firstThing() && !(sum0 && sum0.left !== null && sum0.left < more)) rows.push([t('wy.more', {x: money(more)}), t(mth === 1 ? 'wy.mth1' : 'wy.mth', {n: mth}), {X: p.X + more}]);
         waysRows = rows; if (weak() && !tr) paintWays();
       }, 30);
     }
     W.hidden = false;
-    W.innerHTML = '<h2>' + esc(t('wy.h')) + '</h2>' + (p.incomes.length ? '' : '<div class="go2"><p>' + esc(t('wy.pen')) + '<small>' + esc(t('wy.pen.s')) + '</small></p><button type="button" class="btn2 full" data-fold="fInc">' + esc(t('wy.add')) + '</button></div>') +
+    const ft = firstThing();
+    W.innerHTML = '<h2>' + esc(t('wy.h')) + '</h2>' + (ft ? '<div class="go2 first"><p>' + esc(ft.h) + '<small>' + esc(ft.s) + '</small></p><button type="button" class="btn2" data-fold="' + ft.k + '">' + esc(t('ft.see')) + '</button></div>' : '') + (p.incomes.length ? '' : '<div class="go2"><p>' + esc(t('wy.pen')) + '<small>' + esc(t('wy.pen.s')) + '</small></p><button type="button" class="btn2 full" data-fold="fInc">' + esc(t('wy.add')) + '</button></div>') +
       (waysRows ? waysRows.map(([h, s], i) => '<div class="go2"><p>' + esc(h) + '<small>' + esc(s) + '</small></p><button type="button" class="btn2" data-way="' + i + '">' + esc(t('wy.try')) + '</button></div>').join('') : '<p class="sm">' + esc(t('busy')) + '</p>');
   }
   let sweet = {token: -1};
@@ -2046,7 +2067,7 @@
     rows.push(['closer', t('ln.closer'), '']);
     el.innerHTML = rows.map(([k, a, b]) => '<button type="button" class="row1" data-pane="' + k + '"><span>' + esc(a) + '</span><small>' + esc(b) + ' ›</small></button>').join('');
   }
-  const moved = () => !st0 || !tr || !tr.st ? '' : (weak() ? t('tb.age', {a: ageOut(st0.mid) || '100+', b: ageOut(tr.st.mid) || '100+'}) : pc(st0.chance) + ' → ' + pc(tr.st.chance));
+  const moved = () => !st0 || !tr || !tr.st ? '' : (weak() ? t('tb.cov', {a: yearsTxt(Math.max(0, Math.min(st0.mid, 200) - state.p.retire)), b: yearsTxt(Math.max(0, Math.min(tr.st.mid, 200) - tr.p.retire))}) : pc(st0.chance) + ' → ' + pc(tr.st.chance));
   const movedLevel = () => tr && tr.level && sum0 && sum0.n !== null && tr.level.n !== sum0.n ? t('tb.level', {a: sum0.n, b: tr.level.n, name: t('rk.' + RANKS[tr.level.n].k)}) : '';
   function paintBar(){
     const el = $('tryBar'), show = trying() && !open.id;
@@ -2114,7 +2135,7 @@
     const p = state.p;
     if (k === 'place') return openPlaces();
     if (k === 'start') return openStart();
-    if (k === 'retire' && p.noRetire) return goFold('fPlan');
+    if (k === 'retire' && (p.noRetire || p.stopped)) return goFold('fPlan');
     if (p.noRetire) return goFold('fSave');
     const cur = v !== undefined ? v : (trial[k] !== undefined ? trial[k] : p[k]);
     const top = k === 'X' ? (() => { const a = S0 && st0 ? S0.amount(0.99) : null; return Math.max(tidy((a || 0) * 1.1), tidy(p.X * 2), 100); })() : k === 'spend' ? Math.max(tidy(p.spend * 2), tidy((g0('sSpend') || 0) * 1.5), 100) : Math.min(85, Math.max(p.retire + 15, 75));
@@ -2189,6 +2210,15 @@
     setIn('start', num(v)); render();
     const d = v - old;
     note(d > 0 ? t('done.up', {x: money(d)}) : t('done.saved'), st0 && c0 !== null ? (weak() ? t('done.to', {a: ageOut(m0) || '100+', b: ageOut(st0.mid) || '100+'}) : t('done.chance', {a: pc(c0), b: pc(st0.chance)})) + ' ' + t('done.calm') : '', () => { setIn('start', was); render(); });
+  }
+
+  // what someone's own numbers say, kept apart from the adventurer's fun line: always written from what they typed
+  function realLine(){
+    if (!state || !sum0 || sum0.n === null) return '';
+    const p = state.p, ft = firstThing(), parts = [t(p.X > 0 ? 'rl.save' : 'rl.have', {a: money(p.start), m: money(p.X)})];
+    if (st0) parts.push(weak() ? t('rl.cover', {y: yearsTxt(Math.max(0, Math.min(st0.mid, 200) - p.retire))}) : t('rl.chance', {c: pc(st0.chance)}));
+    parts.push(ft ? ft.h + '.' : t('rl.good', {g: sum0.cnt.good, n: sum0.cnt.good + sum0.cnt.ok + sum0.cnt.bad}));
+    return join(parts);
   }
 
   /* ---------- three ways to a better chance ---------- */
@@ -2291,10 +2321,10 @@
     openSheet('cmp', t('ln.else'), '<p><b>' + esc(t('cm.calm')) + '</b></p><p class="note">' + esc(t('cm.s')) + '</p><div id="cmBox"></div><button type="button" class="btn2 lg" id="cmPick">' + esc(t('cm.pick')) + '</button><p class="sm" style="margin-top:12px">' + esc(t('cm.f')) + '</p>', {again: openCompare});
     const p0 = state.p, mine = ++cmpRun, rows = [{id: null, name: t('cm.yours', {n: placeName(raw)})}].concat(all.map(id => ({id, name: t('pl.' + id)})));
     const draw = () => {
-      const lo = p0.retire, hi = 105, at = a => clamp((Math.min(a, hi) - lo) / (hi - lo), 0, 1) * 100;
+      const low = weak(), lo = p0.retire, hi = low ? Math.min(105, Math.max(lo + 10, ...rows.map(r => r.st ? Math.min(r.st.good, 105) + 1 : 0))) : 105, at = a => clamp((Math.min(a, hi) - lo) / (hi - lo), 0, 1) * 100;
       if (open.id !== 'cmp') return;
-      $('cmBox').innerHTML = rows.map(r => '<div class="cmr"><p><b>' + esc(r.name) + '</b><span>' + (r.st ? esc(t('cm.c', {c: pc(r.st.chance)})) : esc(t('busy'))) + '</span></p>' + (r.st ? '<div class="cmb"><b style="left:' + at(r.st.bad) + '%;right:' + (100 - at(r.st.good)) + '%"></b><i style="left:' + clamp(at(r.st.mid), 2, 98) + '%"></i></div><small>' + esc(t('cm.t', {a: ageOut(r.st.bad) && r.st.bad < 100 ? ageOut(r.st.bad) : t('cm.past'), b: r.st.good < 100 ? ageOut(r.st.good) : t('cm.past')})) + (r.id === 'btc' ? ' ' + esc(t('cm.btc')) : '') + '</small>' : '<div class="cmb"></div>') + '</div>').join('') +
-        '<div class="cms"><span>' + lo + '</span><span>' + Math.round((lo + 100) / 2) + '</span><span>100+</span></div>';
+      $('cmBox').innerHTML = rows.map(r => '<div class="cmr"><p><b>' + esc(r.name) + '</b><span>' + (r.st ? esc(low ? t('cm.mid', {a: ageOut(r.st.mid) && r.st.mid < 100 ? ageOut(r.st.mid) : t('cm.past')}) : t('cm.c', {c: pc(r.st.chance)})) : esc(t('busy'))) + '</span></p>' + (r.st ? '<div class="cmb"><b style="left:' + at(r.st.bad) + '%;right:' + (100 - at(r.st.good)) + '%"></b><i style="left:' + clamp(at(r.st.mid), 2, 98) + '%"></i></div><small>' + esc(t('cm.t', {a: ageOut(r.st.bad) && r.st.bad < 100 ? ageOut(r.st.bad) : t('cm.past'), b: r.st.good < 100 ? ageOut(r.st.good) : t('cm.past')})) + (r.id === 'btc' ? ' ' + esc(t('cm.btc')) : '') + '</small>' : '<div class="cmb"></div>') + '</div>').join('') +
+        '<div class="cms"><span>' + lo + '</span><span>' + Math.round((lo + Math.min(hi, 100)) / 2) + '</span><span>' + (hi > 100 ? '100+' : Math.round(hi)) + '</span></div>';
     };
     rows[0].st = st0; draw();
     const step = i => { if (mine !== cmpRun || open.id !== 'cmp' || i >= rows.length) return;
@@ -2385,7 +2415,7 @@
   /* ---------- My details: summaries, one-tap answers ---------- */
   function renderDetails(p, raw){
     const S = (id, x) => { $(id + 'S').textContent = x; }, miss = sum0 ? sum0.missing : [], st = keys => { const m = miss.filter(k => keys.includes(k)).length, b = ITEMS.filter(i => keys.includes(i.key) && i.st === 'bad').length; return m ? t('ds.miss', {n: m}) : (b ? t('ds.look', {n: b}) : t('ds.ok')); };
-    S('fPlan', t(p.noRetire ? 'ds.youN' : 'ds.you', {a: p.age, r: p.retire}));
+    S('fPlan', t(p.noRetire ? 'ds.youN' : p.stopped ? 'ds.youS' : 'ds.you', {a: p.age, r: p.retire}));
     S('fSave', t('ds.save', {a: money(p.start), m: money(p.X)}));
     S('fInc', p.incomes.length ? String(p.incomes.length) : t('none')); S('fOne', p.oneoffs.length ? String(p.oneoffs.length) : t('none'));
     S('fSteps', p.steps.length ? String(p.steps.length) : t('none')); S('fTwo', t(p.two ? 'on' : 'off'));
@@ -2427,16 +2457,18 @@
   }
   // small quests for a plan that's just starting: things that can really be finished
   function renderSmall(p){
-    const el = $('smallQuests');
+    const el = $('smallQuests'); $('rpgReal').textContent = realLine(); $('rpgUp').textContent = sum0 && sum0.n !== null ? t('mv.' + sum0.n) : '';
     // a weak plan gets these instead of the long list of what isn't enough
     if (weak()){ $('rpgNextNote').textContent = ''; $('rpgCheerNote').textContent = ''; }
     // no praise for what hasn't been answered yet
     if (g0('pay') === null) $('rpgGood').textContent = '';
     if (!weak() || p.noRetire){ el.innerHTML = ''; return; }
-    const S = (g0('sSpend') || 0) + (g0('sDebtPay') || 0), C = g0('sCash') || 0, mth = new Date().toISOString().slice(0, 7), n = ui.months.length, done = ui.months.includes(mth), rows = [];
+    const S = (g0('sSpend') || 0) + (sum0 ? sum0.DP : 0), C = g0('sCash') || 0, mth = new Date().toISOString().slice(0, 7), n = ui.months.length, done = ui.months.includes(mth), rows = [];
+    const ft = firstThing();
+    if (ft) rows.push([ft.h, ft.s, 'data-fold="' + ft.k + '"', t('ft.see'), false]);
     rows.push([t('sq.pen'), t(p.incomes.length ? 'sq.pen.d' : 'sq.pen.s'), p.incomes.length ? '' : 'data-fold="fInc"', p.incomes.length ? '✓' : t('wy.add'), !!p.incomes.length]);
     if (S > 0) rows.push([t('sq.cash'), C >= S ? t('sq.cash.d') : t('sq.cash.s', {a: money(C), b: money(S)}), C >= S ? '' : 'data-fold="fMonth"', C >= S ? '✓' : t('sq.upd'), C >= S]);
-    if (p.X > 0) rows.push([t('sq.keep', {x: money(p.X)}), n >= 6 ? t('sq.keep.d') : t('sq.keep.s', {n}), n >= 6 || done ? '' : 'data-month', n >= 6 ? '✓' : (done ? '✓ ' + n + '/6' : t('sq.did')), n >= 6 || done, n < 6]);
+    if (p.X > 0 && !ft) rows.push([t('sq.keep', {x: money(p.X)}), n >= 6 ? t('sq.keep.d') : t('sq.keep.s', {n}), n >= 6 || done ? '' : 'data-month', n >= 6 ? '✓' : (done ? '✓ ' + n + '/6' : t('sq.did')), n >= 6 || done, n < 6]);
     el.innerHTML = '<h3>' + esc(t('sq.h')) + '</h3><p class="note">' + esc(t('sq.s')) + '</p>' + rows.map(([a, b, at, l, ok, more]) => '<div class="go2"><p>' + esc(a) + '<small>' + esc(b) + (more ? ' <button type="button" class="linkbtn" data-month="past">' + esc(t('sq.past')) + '</button>' : '') + '</small></p>' + (at ? '<button type="button" class="btn2" ' + at + '>' + esc(l) + '</button>' : '<span class="tick' + (ok ? ' on' : '') + '">' + esc(l) + '</span>') + '</div>').join('');
   }
 
@@ -2501,19 +2533,19 @@
     } else {
       let q = '', h = '', b = '', skip = false;
       if (s === 'age'){ q = t('q.age'); b = bigIn('qIn', A.age); }
-      if (s === 'retire'){ q = t('q.retire'); h = t('q.retire.s'); b = bigIn('qIn', A.never ? '' : A.retire) + choice('never', t('q.retire.never'), '', A.never); }
+      if (s === 'retire'){ q = t('q.retire'); h = t('q.retire.s'); b = bigIn('qIn', A.never || A.stopped ? '' : A.retire) + choice('stopped', t('q.retire.stopped'), '', A.stopped) + choice('never', t('q.retire.never'), '', A.never); }
       if (s === 'now'){ q = t('q.now'); h = t('q.now.s'); b = bigIn('qIn', A.now); }
       if (s === 'later'){
-        q = t('q.later'); h = t('q.later.s', {x: money(A.now || 0)}); const o = [['same', A.now], ['less', tidy(A.now * 0.8)], ['more', tidy(A.now * 1.2)]];
+        q = t(A.stopped ? 'q.laterS' : 'q.later'); h = t('q.later.s', {x: money(A.now || 0)}); const o = [['same', A.now], ['less', tidy(A.now * 0.8)], ['more', tidy(A.now * 1.2)]];
         b = o.map(([k, v]) => choice(k, t('q.later.' + k), t('q.month', {x: money(v)}), A.laterK === k)).join('') + choice('own', t('q.later.own'), '', A.laterK === 'own') + (A.laterK === 'own' ? bigIn('qIn', A.later) : '');
       }
       if (s === 'saved'){ q = t('q.start'); h = t('q.start.s'); b = bigIn('qIn', A.saved) + '<p class="sm">' + esc(t('q.rough')) + '</p>' + (IN_APP ? '<div id="appPot"></div>' : ''); }
       if (s === 'where'){
         q = t('pl.q'); h = t(A.saved > 0 ? 'q.where.s' : 'q.where.s0');
-        b = A.place === 'split' ? '<div id="spBox"></div><button type="button" class="linkbtn" data-ch="one">' + esc(t('sp.one')) + '</button>' : placeList(A.place) + '<button type="button" class="prow" data-ch="split"><span class="pi" aria-hidden="true">🧺</span><span class="pt"><b>' + esc(t('pl.many')) + '</b><small>' + esc(t('pl.many.d')) + '</small></span><i>›</i></button>' + '<button type="button" class="prow' + (A.place === 'unsure' ? ' on' : '') + '" data-ch="unsure"><span class="pi" aria-hidden="true">🤔</span><span class="pt"><b>' + esc(t('pl.unsure')) + '</b><small>' + esc(t('pl.unsure.d')) + '</small></span></button><p class="sm">' + esc(t('pl.note')) + '</p>';
+        b = A.place === 'split' ? '<div id="spBox"></div><button type="button" class="linkbtn" data-ch="one">' + esc(t('sp.one')) + '</button>' : placeList(A.place) + '<button type="button" class="prow" data-ch="split"><span class="pi" aria-hidden="true">🧺</span><span class="pt"><b>' + esc(t('pl.many')) + '</b><small>' + esc(t('pl.many.d')) + '</small></span><i>›</i></button>' + '<button type="button" class="prow' + (A.place === 'own' ? ' on' : '') + '" data-ch="own"><span class="pi" aria-hidden="true">✎</span><span class="pt"><b>' + esc(t('pl.own')) + '</b><small>' + esc(t('pl.own.d')) + '</small></span></button>' + (A.place === 'own' ? '<label class="mini"><span>' + esc(t('sp.g')) + ' (%)</span><input class="bignum sm2" id="qOwn" inputmode="decimal" autocomplete="off" value="' + (A.own || '') + '"></label>' : '') + '<button type="button" class="prow' + (A.place === 'unsure' ? ' on' : '') + '" data-ch="unsure"><span class="pi" aria-hidden="true">🤔</span><span class="pt"><b>' + esc(t('pl.unsure')) + '</b><small>' + esc(t('pl.unsure.d')) + '</small></span></button><p class="sm">' + esc(t('pl.note')) + '</p>';
       }
       if (s === 'add'){ q = t('q.add'); h = t('q.add.s'); b = bigIn('qIn', A.add) + '<p class="sm" id="qYear"></p>'; }
-      if (s === 'other'){ q = t('q.other'); h = t('q.other.s'); b = choice('no', t('no'), '', A.other === 'no') + choice('unsure', t('q.other.unsure'), t('q.other.unsure.s'), A.other === 'unsure') + choice('yes', t('yes'), '', A.other === 'yes') + (A.other === 'yes' ? '<div class="mini2"><label class="mini"><span>' + esc(t('q.other.amt')) + '</span><input class="bignum sm2" id="qAmt" inputmode="numeric" autocomplete="off" value="' + (A.otherAmt ? num(A.otherAmt) : '') + '"></label><label class="mini"><span>' + esc(t('q.other.age')) + '</span><input class="bignum sm2" id="qAge" inputmode="numeric" autocomplete="off" value="' + (A.otherAge || '') + '"></label></div>' : ''); }
+      if (s === 'other'){ q = t(A.stopped ? 'q.otherS' : 'q.other'); h = t('q.other.s'); b = choice('no', t('no'), '', A.other === 'no') + choice('unsure', t('q.other.unsure'), t('q.other.unsure.s'), A.other === 'unsure') + choice('yes', t('yes'), '', A.other === 'yes') + (A.other === 'yes' ? '<div class="mini2"><label class="mini"><span>' + esc(t('q.other.amt')) + '</span><input class="bignum sm2" id="qAmt" inputmode="numeric" autocomplete="off" value="' + (A.otherAmt ? num(A.otherAmt) : '') + '"></label><label class="mini"><span>' + esc(t('q.other.age')) + '</span><input class="bignum sm2" id="qAge" inputmode="numeric" autocomplete="off" value="' + (A.otherAge || '') + '"></label></div>' : ''); }
       el.innerHTML = '<div class="qwrap"><div class="prog"><button type="button" class="linkbtn" id="qBack">‹ ' + esc(t('back')) + '</button>' + Array.from({length: QN}, (_, k) => '<i class="' + (k < i ? 'on' : '') + '"></i>').join('') + '<span>' + esc(t('q.of', {i, n: QN})) + '</span></div><h1 id="qH" tabindex="-1">' + esc(q) + '</h1><p class="note">' + esc(h) + '</p>' + b + '<p class="warn" id="qErr" role="alert"></p><button type="button" class="bigbtn" id="qNext">' + esc(t(i === QN ? 'q.end' : 'next')) + '</button></div>';
       if (s === 'where' && A.place === 'split'){ spDone = true; if (!sp) sp = A.split || [{p: 'world', a: A.saved || 0, m: A.add || 0}, {p: 'bank', a: 0, m: 0}]; drawSplit(); }
     }
@@ -2525,7 +2557,7 @@
     const s = STEPS[ui.step], A = ui.a, f = $('qIn'), v = f ? parseFloat(f.value.replace(/[^0-9.]/g, '')) : NaN, err = k => { $('qErr').textContent = t(k); if (f) f.focus(); };
     if (ui.step === 0){ ui.step = 1; return saveStep(); }
     if (s === 'age'){ if (!(v >= 10 && v <= 95)) return err('qe.age'); A.age = Math.round(v); }
-    if (s === 'retire' && !A.never){ if (!(v > A.age && v < 100)) return err('qe.retire'); A.retire = Math.round(v); }
+    if (s === 'retire' && !A.never && !A.stopped){ if (!(v > A.age && v < 100)) return err('qe.retire'); A.retire = Math.round(v); }
     if (s === 'now'){ if (!(v > 0)) return err('qe.num'); A.now = v; }
     if (s === 'later'){
       if (!A.laterK) return err('qe.pick');
@@ -2534,6 +2566,7 @@
     if (s === 'saved'){ if (!(v >= 0)) return err('qe.zero'); A.saved = v; }
     if (s === 'where'){
       if (!A.place) return err('qe.pick');
+      if (A.place === 'own'){ const x = parseFloat($('qOwn').value.replace(',', '.')); if (!(x >= -10 && x <= 40)) return err('qe.own'); A.own = x; }
       if (A.place === 'split'){ A.split = sp; A.saved = sp.reduce((x, h) => x + (+h.a || 0), 0); A.add = sp.reduce((x, h) => x + (+h.m || 0), 0); }
     }
     if (s === 'add'){ if (!(v >= 0)) return err('qe.zero'); A.add = v; }
@@ -2544,17 +2577,17 @@
     }
     ui.step++;
     // the split already asked what goes in each month
-    if (STEPS[ui.step] === 'add' && A.place === 'split') ui.step++;
+    if (STEPS[ui.step] === 'add' && (A.place === 'split' || A.stopped)) ui.step++;
     saveStep();
   }
   function saveStep(){ saveAll(); drawStep(); }
   function finishSetup(){
     const A = ui.a;
     writeRaw(null);
-    setIn('age', A.age); if (A.never) $('noRetire').checked = true; else setIn('retire', A.retire);
-    setIn('sSpend', num(A.now)); setIn('spend', num(A.later)); setIn('start', num(A.saved)); setIn('monthly', num(A.add || 0));
+    setIn('age', A.age); if (A.never) $('noRetire').checked = true; else if (A.stopped) $('stopped').checked = true; else setIn('retire', A.retire);
+    setIn('sSpend', num(A.now)); setIn('spend', num(A.later)); setIn('start', num(A.saved)); setIn('monthly', num(A.stopped ? 0 : A.add || 0));
     let r = null;
-    if (A.place === 'split'){ sp = A.split; r = splitRaw(); } else r = rawFor(place(A.place === 'unsure' ? 'mix' : A.place));
+    if (A.place === 'split'){ sp = A.split; r = splitRaw(); } else if (A.place === 'own') r = {place: '', place2: '', placeMix: '', growth: String(A.own), growth2: String(Math.min(A.own, 5))}; else r = rawFor(place(A.place === 'unsure' ? 'mix' : A.place));
     Object.keys(r).forEach(k => setIn(k, r[k]));
     if (A.other === 'yes'){ const raw = readRaw(); raw.nInc = 1; raw.in1Amt = num(A.otherAmt); raw.in1From = A.otherAge || ''; raw.in1Ix = 'real'; raw.in1Name = t('q.other.name'); writeRaw(raw); }
     ui.done = true; ui.example = false; ui.step = 0; ui.a = {}; ui.tab = 'plan'; sp = null; spDone = null;
@@ -2577,7 +2610,7 @@
   function drawSet(){
     putBack();
     const el = $('setup'); el.hidden = false; document.body.classList.add('noscroll');
-    el.innerHTML = '<div class="qwrap"><div class="prog"><button type="button" class="linkbtn" id="setX">' + esc(t('set.x')) + '</button>' + [0, 1, 2].map(k => '<i class="' + (k < setNo ? 'on' : (k === setNo ? 'half' : '')) + '"></i>').join('') + '<span>' + esc(t('set.of', {i: setNo + 1})) + '</span></div><div class="wpic small">' + ICONS.unknown + '</div><h1 id="qH" tabindex="-1">' + esc(t('set.' + setNo)) + '</h1><p class="note">' + esc(t('set.' + setNo + '.s')) + '</p><div id="setIn"></div>' +
+    el.innerHTML = '<div class="qwrap"><div class="prog"><button type="button" class="linkbtn" id="setX">' + esc(t('set.x')) + '</button>' + [0, 1, 2].map(k => '<i class="' + (k < setNo ? 'on' : (k === setNo ? 'half' : '')) + '"></i>').join('') + '<span>' + esc(t('set.of', {i: setNo + 1})) + '</span></div><div class="wpic small">' + ICONS.unknown + '</div><h1 id="qH" tabindex="-1">' + esc(t('set.' + setNo)) + '</h1><p class="note">' + esc(t('set.' + setNo + '.s') + (setNo ? '' : ' ' + t('priv'))) + '</p><div id="setIn"></div>' +
       '<p class="warn" id="qErr" role="alert"></p><button type="button" class="bigbtn" id="setGo">' + esc(t(setNo === 2 ? 'set.end' : 'set.next')) + '</button></div>';
     const owes = !!(g0('sDebtPay') || g0('sDebt'));
     SETS[setNo].forEach((id, k) => {
@@ -2603,8 +2636,8 @@
     if (n === null) return endSets();
     ui.met = true; saveAll(); keepJourney();
     const j = loadJ(), x = j.list.find(y => y.id === j.cur);
-    $('setup').innerHTML = '<div class="welcome"><p>' + esc(t('rv.you')) + '</p><div class="wpic pop" style="background:' + tierBg(n) + '">' + ICONS[RANKS[n].k] + '</div><h1 id="qH" tabindex="-1">' + esc(t('rk.' + RANKS[n].k)) + '</h1><p class="lvl">' + esc(t('lvl', {n})) + '</p><p>' + esc(t('rk.' + RANKS[n].k + '.d')) + '</p>' +
-      (ui.example ? '' : '<label class="mini" style="text-align:left"><span>' + esc(t('rv.name')) + '</span><input class="bignum txt" id="rvName" maxlength="40" autocomplete="off" value="' + esc(x ? x.name : t('jr.first')).replace(/"/g, '&quot;') + '"></label>') +
+    $('setup').innerHTML = '<div class="welcome"><p>' + esc(t('rv.you')) + '</p><div class="wpic pop" style="background:' + tierBg(n) + '">' + ICONS[RANKS[n].k] + '</div><h1 id="qH" tabindex="-1">' + esc(t('rk.' + RANKS[n].k)) + '</h1><p class="lvl">' + esc(t('lvl', {n})) + '</p><p>' + esc(t('rk.' + RANKS[n].k + '.d')) + '</p><p class="cheerup">' + esc(t('mv.' + n)) + '</p><p class="real">' + esc(realLine()) + '</p>' +
+      (ui.example ? '' : '<label class="mini" style="text-align:left"><span>' + esc(t('rv.name')) + '</span><input class="bignum txt" id="rvName" maxlength="40" autocomplete="off" value="' + esc(x ? x.name : t('jr.first')).replace(/"/g, '&quot;') + '"><span class="sm">' + esc(t('priv.name')) + '</span></label>') +
       '<button type="button" class="bigbtn" id="rvQ">' + esc(t('rv.quest')) + '</button><button type="button" class="linkbtn ctr" id="rvP">' + esc(t('rv.plan')) + '</button></div>';
     $('setup').scrollTop = 0; $('qH').focus({preventScroll: true});
   }
@@ -2612,7 +2645,8 @@
 
   /* ---------- themes ---------- */
   // each theme's own art and name, read from its file without switching to it
-  const SKINS = ['', 'fantasy', 'dino', 'queenbee', 'space', 'wildlife', 'financial'], art = {};
+  const SKINS = ['financial', 'fantasy', 'dino', 'queenbee', 'space', 'wildlife'], art = {};
+  const skinNow = () => SKINS.includes(ui.skin) ? ui.skin : 'financial';
   let artJob = Promise.resolve();
   // one at a time: each file hands its theme to the same function
   function loadArt(k){
@@ -2625,13 +2659,13 @@
   }
   async function drawSkins(el){
     if (!el) return;
-    const draw = () => { el.innerHTML = SKINS.map(k => '<button type="button" data-skin="' + k + '" aria-pressed="' + ((ui.skin || '') === k) + '"><span class="pic" style="background:' + (art[k] ? art[k].bg : '#D3EEDC') + '">' + (k ? (art[k] ? art[k].pic : '') : '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 52V30" stroke="#3B7F5C" stroke-width="3" stroke-linecap="round"/><path d="M32 34c-11 0-16-7-16-15 9 0 16 5 16 15z" fill="#5DA67D"/><path d="M32 30c0-10 7-15 17-15 0 9-6 15-17 15z" fill="#8FD0A6"/></svg>') + '</span>' + esc(t('skin.' + (k || 'classic'))) + '</button>').join(''); };
+    const draw = () => { el.innerHTML = SKINS.map(k => '<button type="button" data-skin="' + k + '" aria-pressed="' + (skinNow() === k) + '"><span class="pic" style="background:' + (art[k] ? art[k].bg : '#D3EEDC') + '">' + (art[k] ? art[k].pic : '') + '</span>' + esc(t('skin.' + k)) + '</button>').join(''); };
     draw();
-    for (const k of SKINS.slice(1)) await loadArt(k);
+    for (const k of SKINS) await loadArt(k);
     if (el.isConnected) draw();
   }
   function pickSkin(k){
-    if ((ui.skin || '') === k) return;
+    if (skinNow() === k) return;
     ui.skin = k; const ex = ui.example; ui.example = false; saveAll(); ui.example = ex;
     location.reload();
   }
@@ -2715,7 +2749,7 @@
       if (d.skin !== undefined) return pickSkin(d.skin);
       if (d.ch){
         const A = ui.a, s = STEPS[ui.step];
-        if (s === 'retire'){ A.never = !A.never; return A.never ? stepNext() : saveStep(); }
+        if (s === 'retire'){ A.never = d.ch === 'never' && !A.never; A.stopped = d.ch === 'stopped' && !A.stopped; return A.never || A.stopped ? stepNext() : saveStep(); }
         if (s === 'later') A.laterK = d.ch;
         if (s === 'where'){ A.place = d.ch === 'one' ? '' : d.ch; if (d.ch === 'split') sp = null; }
         if (s === 'other') A.other = d.ch;
@@ -2723,7 +2757,7 @@
       }
       if (b.closest('.chips')){ const s = $(b.closest('.chips').dataset.for); s.value = b.getAttribute('aria-pressed') === 'true' ? '' : d.v; if ($('qErr')) $('qErr').textContent = ''; return render(); }
       const byId = {carryOn: openSets, jBtn: openJourneys, cmPick: pickCompare, stSave: saveStart, spAdd: () => { sp.push({p: 'gold', a: 0, m: 0}); drawSplit(); }, spSave: saveSplit, doneX: () => { $('done').hidden = true; }, undoBtn: () => { $('done').hidden = true; if (undo) undo(); },
-        qNext: stepNext, qBack: () => { ui.step = Math.max(0, ui.step - 1); if (STEPS[ui.step] === 'add' && ui.a.place === 'split') ui.step--; saveStep(); }, qEx: example, qSaved: () => { closeSetup(); const j = loadJ().list; if (j.length) goJourney(j[0].id); openJourneys(); },
+        qNext: stepNext, qBack: () => { ui.step = Math.max(0, ui.step - 1); if (STEPS[ui.step] === 'add' && (ui.a.place === 'split' || ui.a.stopped)) ui.step--; saveStep(); }, qEx: example, qSaved: () => { closeSetup(); const j = loadJ().list; if (j.length) goJourney(j[0].id); openJourneys(); },
         setX: endSets, setGo: nextSet, rvQ: () => endReveal('q'), rvP: () => endReveal('plan'), jNew: () => { keepJourney(); blankPlan(); closeSheet(); render(); openSetup(); }, jCopy: () => { keepJourney(); const j = loadJ(), x = j.list.find(y => y.id === j.cur); if (!x) return; const c = Object.assign({}, x, {id: 'j' + Date.now().toString(36), name: t('jr.copyOf', {n: x.name}).slice(0, 40), at: Date.now()}); j.list.push(c); saveJ(j); openJourneys2(); },
         sheetNo: goBack, rsYes: () => { const j = loadJ(); j.list = j.list.filter(x => x.id !== j.cur); saveJ(j); blankPlan(); closeSheet(); render(); openSetup(); }};
       if (byId[b.id]) byId[b.id]();
@@ -2731,8 +2765,17 @@
     window.addEventListener('pagehide', () => keepJourney());
     document.addEventListener('visibilitychange', () => { if (document.hidden) keepJourney(); });
   }
+  // Large text: phones enlarge it in different ways, so measure it. Few letters to a line means everything goes one below the other.
+  function measure(){
+    const s = document.createElement('span'); s.className = 'ruler'; s.setAttribute('aria-hidden', 'true'); s.textContent = '0'.repeat(20); document.body.appendChild(s);
+    const set = () => document.documentElement.classList.toggle('big', window.innerWidth / (s.getBoundingClientRect().width / 20) < 33);
+    set(); window.addEventListener('resize', set);
+    // the size can change after the page has opened
+    if (window.ResizeObserver) new ResizeObserver(set).observe(s);
+  }
   // what to show when the page opens: the plan, or the first questions
   function start(){
+    measure();
     applyTab();
     if (ui.done){ if (!loadJ().list.length) keepJourney(t('jr.first')); if (loadJ().list.length > 1) openJourneys(); return; }
     openSetup();
