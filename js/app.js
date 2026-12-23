@@ -958,7 +958,7 @@
   function steps(n, total){ let h = ''; for (let i = 1; i <= total; i++) h += '<span' + (i <= n ? ' class="on"' : '') + '></span>'; return h; }
   // how serious a Needs attention row is: 3 urgent, 2 important, 1 minor. Rows not listed are important;
   // the emergency cash, repayments, interest and money-left rows set their own weight in renderSummary()
-  const SEV = {Health: 3, Rate: 1, Fit: 1, CarIns: 1, CarNeed: 1};
+  const SEV = {Health: 3, Rate: 1, Fit: 1, CarIns: 1, CarNeed: 1, Will: 1};
   // the order to fix things in, within the same weight
   const PRIO = ['Left', 'Cash', 'Exp', 'Job', 'HomePay', 'CarPay', 'KidCost', 'Health', 'Life', 'Fit', 'CarNeed', 'Other', 'Debt', 'Rate', 'BigPay', 'School', 'HomeIns', 'Income', 'CarIns', 'Will', 'Critical', 'Accident', 'House', 'Car', 'Sp'];
   const byPrio = arr => arr.slice().sort((a, b) => (b.sev || 0) - (a.sev || 0) || (PRIO.indexOf(a.key) + 99) % 99 - (PRIO.indexOf(b.key) + 99) % 99);
@@ -1068,7 +1068,7 @@
           const to = RANKS[rankOf(rl + 1, hl)];
           let text;
           const want = rl === 1 ? R.payL : (lastQuest && lastQuest.res.X) || 0, far = p.stopped || want === null || (c.left !== null && want - p.X > Math.max(0, c.left));
-          if (far && (rl === 1 || want)) text = t(p.stopped ? 'quest.retS' : 'quest.far');
+          if (far && (rl === 1 || want)) text = t(p.stopped ? 'quest.retS' : (p.retire - p.age >= 10 ? 'quest.far' : 'quest.farS'));
           else if (rl === 1) text = R.payL === null ? t('quest.ret1.imp', {L}) : join([t('quest.ret1', {x: money(R.payL), now: money(p.X), L}), overPay(p, R.payL)]);
           else if (lastQuest === undefined) text = t('busy');
           else if (!lastQuest || lastQuest.res.impossible) text = t('quest.retImp');
@@ -1378,8 +1378,10 @@
     $('sIncome').closest('.field').querySelector('label').innerHTML = esc(t(p.two ? 'pay.l2' : 'pay.l1')) + '<span class="hint">' + esc(t('pay.h')) + '</span>';
     const homePay = raw.sHouse === 'mortgage' ? g('sHomePay') : null, carPay = raw.sCar === 'loan' ? g('sCarPay') : null;
     // the home and car loans are part of the debt repayments; if the total typed is smaller, use the two together
-    const pays = g('pay'), I = pays === null ? null : pays + p.incomes.filter(x => x.from <= (x.who === 'partner' ? p.pAge : p.age) && (x.to === null || x.to > p.age)).reduce((a, x) => a + x.amt, 0), S = g('sSpend'), DP = Math.max(g('sDebtPay') || 0, (homePay || 0) + (carPay || 0)), M = g('sMortgage') || 0, CD = g('sCarDebt') || 0, D = Math.max(g('sDebt') || 0, M + CD), rate = g('sRate') || 0, C = g('sCash') || 0;
-    const X = xTotal(p);
+    const pays = g('pay') === null ? null : p.pay, I = pays === null ? null : pays + p.incomes.filter(x => x.from <= (x.who === 'partner' ? p.pAge : p.age) && (x.to === null || x.to > p.age)).reduce((a, x) => a + x.amt, 0), S = g('sSpend'), DP = Math.max(g('sDebtPay') || 0, (homePay || 0) + (carPay || 0)), M = g('sMortgage') || 0, CD = g('sCarDebt') || 0, D = Math.max(g('sDebt') || 0, M + CD), rate = g('sRate') || 0, C = g('sCash') || 0;
+    const X = xTotal(p), loans = (homePay || 0) + (carPay || 0);
+    // say so when the loans add up to more than the total typed, instead of quietly using the bigger figure
+    $('debtNote').textContent = g('sDebtPay') && loans > g('sDebtPay') ? t('s.debtPay.low', {a: money(g('sDebtPay')), b: money(loans)}) : '';
     const today = [];
     ITEMS = [];
     // rows still waiting for an answer: the God Emperor needs every one answered and healthy
@@ -1423,6 +1425,8 @@
     // gap: what's left before investing; short there is a crisis, short only because of investing is important
     const living = p.stopped || (pays === 0 && p.start > 0);
     const gap = (I !== null && S !== null) ? (living ? Math.max(0, I - S - DP) : I - S - DP) : null, left = gap === null ? null : gap - X;
+    // a month that runs short or expensive debt comes before any target for later
+    const waits = !living && ((left !== null && left < 0) || (Math.max(0, D - M) > 0 && (rate >= 10 || rate / 100 > p.growth)));
     if (left === null) miss('Left', t('m.left.na'));
     else if (living && I - S - DP < 0) today.push(setCheck('Left', p.start + C >= (S + DP - I) * 60 ? 'good' : 'ok', t('m.left.living', {x: money(S + DP - I)})));
     else if (gap < 0) today.push(setCheck('Left', 'bad', t('m.left.crisis', {x: money(-gap)}), true, 3));
@@ -1436,7 +1440,7 @@
     }
     else {
       const r = X / I;
-      today.push(setCheck('Rate', r >= 0.15 ? 'good' : (r >= 0.10 ? 'ok' : 'bad'), t('m.rate.t', {p: pct(r)})));
+      today.push(setCheck('Rate', r >= 0.15 ? 'good' : (r >= 0.10 ? 'ok' : 'bad'), t(waits ? 'm.rate.wait' : 'm.rate.t', {p: pct(r)})));
       if (DP <= 0) today.push(setCheck('Debt', 'good', t('m.debt.none')));
       else { const d = DP / I; today.push(setCheck('Debt', d < 0.25 ? 'good' : (d <= 0.36 ? 'ok' : 'bad'), join([t('m.debt.t', {p: pct(d)}), d > 0.5 ? t('m.debt.u') : '']), true, d > 0.5 ? 3 : 2)); }
     }
@@ -1459,11 +1463,11 @@
     // ---- today vs tomorrow ----
     if (p.noRetire) setCheck('Fit', 'na', '', false);
     else if (!goal) miss('Fit', t('fut.noGoal.t'));
-    else if (R.payL === null) today.push(setCheck('Fit', 'bad', t('l.fit.imp')));
+    else if (R.payL === null) today.push(setCheck('Fit', 'bad', t(waits ? 'l.fit.wait' : 'l.fit.imp')));
     else if (steadyOk && lastChance !== null && lastChance < PASS) today.push(setCheck('Fit', 'ok', t('l.fit.near')));
     else if (steadyOk) today.push(setCheck('Fit', 'good', left !== null && left > 0 ? t('l.fit.onSpare', {l: money(left)}) : t('l.fit.on')));
     else if (left === null) miss('Fit', t('l.fit.na'));
-    else { const e = R.payL - p.X; today.push(setCheck('Fit', left >= e ? 'good' : 'bad', t(left >= e ? 'l.fit.yes' : 'l.fit.no', {e: money(e), l: money(Math.max(0, left))}))); }
+    else { const e = R.payL - p.X; today.push(setCheck('Fit', left >= e ? 'good' : 'bad', t(waits ? 'l.fit.wait' : (left >= e ? 'l.fit.yes' : 'l.fit.no'), {e: money(e), l: money(Math.max(0, left))}))); }
     const house = raw.sHouse || '';
     if (p.noRetire) setCheck('Sp', 'na', '', false);
     else if (!(p.spend > 0) || S === null || S <= 0) miss('Sp', t('l.sp.na'));
@@ -1530,7 +1534,9 @@
     if (big === 'yes') $('ptBig').textContent = t('p.info');
     $('rwBigPay').hidden = $('fdBigPay').hidden = big !== 'yes';
     if (big === 'yes') ck('BigPay', raw.sBigPay || '', {saved: 'good', part: 'ok', loan: 'bad'});
-    ck('Will', raw.sWill || '', {yes: 'good', no: 'ok'});
+    // a missing will matters most when someone depends on you
+    const needs = raw.sDeps === 'yes';
+    ck('Will', raw.sWill || '', {yes: 'good', no: needs ? 'bad' : 'ok'}, v => v === 'no' && needs ? 'ck.will.deps.t' : 'ck.will.' + v + '.t');
     // ---- insurance ----
     ck('Health', raw.sHealth || '', {yes: 'good', public: 'ok', no: 'bad'});
     $('rwLife').hidden = $('fdLife').hidden = raw.sDeps !== 'yes';
@@ -1917,6 +1923,7 @@
     const tl = trial, was = st0 ? st0.chance : null, lv = sum0 ? sum0.n : null;
     if (tl.place){ const r = tl.place.raw; Object.keys(r).forEach(k => { $(k).value = r[k]; }); }
     if (tl.X !== undefined) setIn('monthly', num(tl.X));
+    if (tl.pay !== undefined) setIn('pay', num(tl.pay));
     if (tl.retire !== undefined) setIn('retire', tl.retire);
     if (tl.spend !== undefined) setIn('spend', num(tl.spend));
     trial = {}; tr = null;
@@ -1987,7 +1994,7 @@
     W.hidden = true;
     if (state.p.noRetire && !tr){ el.innerHTML = '<h2 class="ansh">' + esc(t('fut.never.h')) + '</h2><p>' + esc(t('never.note')) + '</p>'; return; }
     if (!st){ el.innerHTML = '<h2 class="ansh">' + esc(t('ans.none.h')) + '</h2><p>' + esc(t('ans.none')) + '</p><button type="button" class="bigbtn" data-ed="spend">' + esc(t('ans.none.b')) + '</button>'; return; }
-    const sure = '<p class="sm">' + (p.hold ? esc(t('as.split', {b: pct(p.growthR)})) : esc(t('as.grow', {a: pct(p.growth), b: pct(p.growthR)}))) + ' <button type="button" class="linkbtn" data-ed="place">' + esc(t('change')) + '</button></p>' + placeWarn(p) +
+    const sure = '<p class="sm">' + (p.hold ? esc(t('as.split', {b: pct(p.growthR)})) : esc(t(p.growth === p.growthR ? 'as.grow1' : (place((trial.place ? trial.place.raw : readRaw()).place) ? 'as.growC' : 'as.grow'), {a: pct(p.growth), b: pct(p.growthR)}))) + ' <button type="button" class="linkbtn" data-ed="place">' + esc(t('change')) + '</button></p>' + placeWarn(p) +
       '<button type="button" class="row1" data-pane="pSure"><span>' + esc(t('sure.h')) + '</span><small>›</small></button>';
     const badly = st.bad < 100 ? t('ans.bad', {a: ageOut(st.bad)}) : t('ans.badOk');
     if (weak()){
@@ -1995,19 +2002,21 @@
       const next = [70, 80, 90, 100].find(a => a > p.retire && st.n[a] / 10000 < PASS);
       const passed = [70, 80, 90, 100].filter(a => a > p.retire && st.n[a] / 10000 >= PASS), end = !next ? 100 : (mid >= next && next < 100 ? next + 10 : next);
       const w = clamp((mid - p.retire) / (end - p.retire), 0.02, 1) * 100;
-      el.innerHTML = '<h2 class="ansh">' + esc(tr ? t('wk.try', {a: isFinite(st.mid) ? ageOut(st.mid) : '100+'}) : t(p.X > 0 || p.start > 0 ? 'wk.h' : 'wk.h0')) + '</h2>' +
+      el.innerHTML = '<h2 class="ansh">' + esc(tr ? t('wk.try', {a: isFinite(st.mid) ? ageOut(st.mid) : '100+'}) : t(p.start > 0 ? 'wk.h' : 'wk.h0')) + '</h2>' + (tr || p.stopped || firstThing() ? '' : '<p class="sm">' + esc(t('wk.many')) + '</p>') +
         '<p>' + (tr ? esc(t(yrs > m0 + 0.2 ? 'wk.up' : 'wk.same', {y: yearsTxt(yrs), z: yearsTxt(m0)})) : esc(t(p.stopped ? 'wk.soS' : 'wk.so', {y: yearsTxt(yrs), r: p.retire}) + (p.incomes.length ? ' ' + t('wk.pen', {x: money(p.incomes.reduce((a, x) => a + (x.to === null || x.to > st.mid ? x.amt : 0), 0)), y: money(p.spend)}) : ''))) + '</p>' +
         '<div class="yrs"><b style="width:' + w + '%"></b><span class="me" style="left:' + clamp(w, 6, 94) + '%">' + ic(n, '') + '</span><span style="left:0" class="l">' + p.retire + '</span>' +
         passed.map(a => '<span style="left:' + ((a - p.retire) / (end - p.retire) * 100) + '%">' + a + ' ✓</span>').join('') + (end !== next && next ? '<span style="left:' + ((next - p.retire) / (end - p.retire) * 100) + '%">' + next + '</span>' : '') + (passed.includes(end) ? '' : '<span class="r" style="left:100%">' + end + '</span>') + '</div>' +
         '<p class="sm">' + esc(t('wk.half')) + ' ' + esc(st.bad < 100 ? t('wk.bad', {a: ageOut(st.bad)}) : '') + '</p>' +
         '<p class="sm"><b>' + esc(next ? t('wk.next', {a: next, c: pc(st.n[next] / 10000)}) : t('wk.all')) + '</b> ' + esc(next === 100 ? '' : t('wk.goal', {c: pc(st.chance)})) + '</p>' +
+        (p.legacy > 0 ? '<p class="sm">' + esc(t('wk.leg', {x: money(p.legacy)})) + '</p>' : '') +
+        '<details class="more ages"><summary>' + esc(t('ages.h')) + '</summary>' + path(st, n) + '<p class="sm">' + esc(t('ages.s')) + '</p></details>' +
         (tr && st.mid < 100 ? '<p class="flag">' + esc(t('wk.gone', {a: ageOut(st.mid)}) + (p.incomes.some(x => x.to === null || x.to > st.mid) ? ' ' + t('wk.pen', {x: money(p.incomes.filter(x => x.to === null || x.to > st.mid).reduce((a, x) => a + x.amt, 0)), y: money(p.spend)}) : '')) + '</p>' : '') + sure;
       if (!tr) paintWays();
       return;
     }
     const passed = [70, 80, 90, 100].filter(a => a > p.retire && st.n[a] / 10000 >= PASS).pop();
     const h = st.n[100] / 10000 >= PASS ? t(st.n.never / 10000 >= PASS ? 'ans.never' : 'ans.100') : (passed ? t('ans.some', {a: passed}) : t('ans.few'));
-    el.innerHTML = '<h2 class="ansh">' + esc(h) + '</h2><p><b class="chance">' + pc(st.chance) + '</b> ' + esc(t('ans.chance', {leave: p.legacy > 0 ? t('ans.leave', {x: money(p.legacy)}) : ''})) + '</p>' + path(st, n) + '<p class="sm">' + esc(badly) + '</p>' + spendFlag(p) + sure;
+    el.innerHTML = '<h2 class="ansh">' + esc(h) + '</h2><p><b class="chance">' + pc(st.chance) + '</b> ' + esc(t('ans.chance', {leave: p.legacy > 0 ? t('ans.leave', {x: money(p.legacy)}) : ''})) + '</p>' + path(st, n) + '<p class="sm">' + esc(badly) + (st.chance < PASS ? ' ' + esc(t('ages.s')) : '') + '</p>' + spendFlag(p) + sure;
   }
   // a retirement budget far below today's spending is the most common way to fool yourself
   function spendFlag(p){
@@ -2019,17 +2028,57 @@
     // Bitcoin's middle result hides its size, so count what goes in as well as what it's expected to become
     const btc = raw.place === 'btc' ? 1 : (p.parts && p.shares ? Math.max(...p.shares.filter(x => x.id === 'btc').map(x => Math.max(x.w, x.now)), (() => { const M = p.parts.reduce((s, h) => s + (+h.m || 0), 0); return M > 0 ? p.parts.filter(h => h.p === 'btc').reduce((s, h) => s + (+h.m || 0), 0) / M : 0; })()) : 0);
     if (raw.place !== 'split' && !place(raw.place) && p.growth > 0.08) return '<p class="flag">' + esc(t('pl.fast')) + '</p>';
-    return btc > 0.5 ? '<p class="flag">' + esc(t('pl.btc.w')) + (raw.place === 'btc' && !trial.place ? ' <button type="button" class="linkbtn" data-pane="compare">' + esc(t('bs2.see')) + '</button>' : '') + '</p>' : (raw.place === 'bank' || raw.place === 'deposit' || raw.place === 'mmf' ? '<p class="sm">' + esc(t('pl.bank.w')) + '</p>' : '');
+    return btc > 0.5 ? '<p class="flag">' + esc(t('pl.btc.w')) + (raw.place === 'btc' && !trial.place ? ' <button type="button" class="linkbtn" data-pane="compare">' + esc(t('bs2.see')) + '</button>' : '') + '</p>' : (raw.place === 'gold' ? '<p class="flag">' + esc(t('pl.gold.w')) + '</p>' : raw.place === 'bank' || raw.place === 'deposit' || raw.place === 'mmf' ? '<p class="sm">' + esc(join([t('pl.bank.w'), raw.place === 'mmf' ? '' : t('pl.bank.p')])) + '</p>' : '');
   }
+  /* ---------- earning more: cutting back has a floor, earning doesn't ---------- */
+  // e more a month in take-home pay, all of it saved once the month balances. null while dear debt should take it first.
+  function earnTry(e){
+    const x = sum0, short = x && x.left !== null && x.left < 0 ? -x.left : 0, net = e - short;
+    if (net <= 0) return {net, short};
+    if (x && x.dear) return {net, short, debt: true};
+    return {net, short, tl: Object.assign({X: state.p.X + net}, g0('pay') > 0 ? {pay: g0('pay') + e} : {})};
+  }
+  const earnSteps = p => { const b = g0('pay') || g0('sSpend') || p.spend; return [0.1, 0.25, 0.5].map(k => tidy(b * k)).filter((v, i, a) => v > 0 && a.indexOf(v) === i); };
+  const canEarn = p => !p.stopped && !p.noRetire && p.retire > p.age;
+  function earnRow(e){
+    const r = earnTry(e), p = state.p;
+    if (r.debt) return [t('er.row', {x: money(e)}), t(r.short ? 'er.debt2' : 'er.debt'), null];
+    if (!r.tl) return [t('er.row', {x: money(e)}), t('er.short', {x: money(r.short)}), null];
+    const st = S0.run(r.tl.X);
+    return [t('er.row', {x: money(e)}), join([r.short ? t('er.net', {x: money(r.net)}) : t('er.save'), isFinite(st.mid) && st.mid < 100 ? t('wy.to', {y: yearsTxt(st.mid - p.retire)}) : t('wy.100')]), r.tl, st.mid - st0.mid];
+  }
+  // the smallest extra saving that makes it likely to last to age a
+  function earnNeed(a){
+    const p = state.p, ok = x => S0.run(p.X + x).n[a] / 10000 >= PASS, b = g0('pay') || g0('sSpend') || p.spend, top = b * 2;
+    if (!ok(top)) return null;
+    let lo = 0, hi = top; for (let i = 0; i < 11; i++){ const m = (lo + hi) / 2; if (ok(m)) hi = m; else lo = m; }
+    return hi;
+  }
+  let earnRows = [];
+  function openEarn(){
+    if (!st0 || !S0) return openEditor('spend');
+    openSheet('earn', t('er.h'), '<p class="md">' + esc(t('er.s')) + '</p><div id="erBox"><p class="sm">' + esc(t('busy')) + '</p></div><h3>' + esc(t('er.how')) + '</h3><ul class="ideas">' + [t('er.i1'), t('er.i2'), t('er.i3'), t('er.i4')].map(x => '<li>' + esc(x) + '</li>').join('') + '</ul><p class="flag">' + esc(t('er.scam')) + '</p>');
+    setTimeout(() => {
+      if (open.id !== 'earn') return;
+      const p = state.p, ages = [70, 80, 90, 100].filter(a => a > p.retire && st0.n[a] / 10000 < PASS), want = [ages[0], 100].filter((a, i, l) => a && l.indexOf(a) === i && ages.includes(a)), short = sum0 && sum0.left < 0 ? -sum0.left : 0;
+      earnRows = earnSteps(p).map(earnRow);
+      const need = want.map(a => [a, earnNeed(a)]).filter(x => x[1] !== null).map(([a, x]) => t('er.need', {a, x: money(tidy(x + short))}));
+      $('erBox').innerHTML = earnRows.map(([h, s, tl], i) => '<div class="go2"><p>' + esc(h) + '<small>' + esc(s) + '</small></p>' + (tl ? tryBtn('data-earn="' + i + '"', h) : '') + '</div>').join('') + (ages.length ? '<p class="md">' + esc(need.length ? need.join(' ') : t('er.far')) + '</p>' : '');
+    }, 30);
+  }
+  // a "Try" button that says what it tries to people who can't see the row
+  const tryBtn = (at, what) => '<button type="button" class="btn2" ' + at + ' aria-label="' + esc(t('wy.try') + ': ' + what) + '">' + esc(t('wy.try')) + '</button>';
   // for a weak plan: small steps that work, starting with what costs nothing
   // what has to be sorted before adding more to savings: a month that doesn't balance, or debt that costs more than savings grow
   function firstThing(){
     const x = sum0; if (!x || x.I === null || x.S === null) return null;
-    if (x.left !== null && x.left < 0) return {k: 'fMonth', h: t('ft.month'), s: t('ft.month.s', {x: money(-x.left)})};
+    if (x.left !== null && x.left < 0) return {k: 'fMonth', h: t('ft.month'), s: join([t('ft.month.s', {x: money(-x.left)}), state.p.X > 0 ? (x.gap >= 0 ? t('ft.month.p', {m: money(-x.left)}) : t('ft.month.q', {m: money(state.p.X), y: money(-x.gap)})) : '', x.I > 0 && x.DP / x.I > 1 / 3 ? t('ft.month.r') : ''])};
     if (x.dear) return {k: 'fDebt', h: t('ft.debt', {r: pct(x.dear / 100)}), s: t(x.grows ? 'ft.grow.s' : 'ft.debt.s')};
     return null;
   }
   let waysFor = -1, waysRows = null;
+  // first: only an "earn more" row that leads the list; otherwise the rest
+  const wayRow = (rows, first) => (rows || []).map((r, i) => (i === 0 && r[3] === 'earn') !== first ? '' : '<div class="go2"><p>' + esc(r[0]) + '<small>' + esc(r[1]) + (r[3] === 'earn' ? ' <button type="button" class="linkbtn" data-pane="earn">' + esc(t('er.ideas')) + '</button>' : '') + '</small></p>' + (r[2] ? tryBtn('data-way="' + i + '"', r[0]) : '') + '</div>').join('');
   function paintWays(){
     const W = $('ways'), p = state.p;
     if (waysFor !== token){
@@ -2037,18 +2086,20 @@
       const mine = token;
       setTimeout(() => {
         if (mine !== token) return;
-        const rows = [], last = (st, r) => isFinite(st.mid) && st.mid < 100 ? t('wy.to', {a: ageOut(st.mid), y: yearsTxt(st.mid - r)}) : t('wy.100');
-        const less = tidy(p.spend * 0.9); if (less > 0 && less < p.spend){ const q = vary(p, {spend: less}); rows.push([t('wy.less', {x: money(less), y: money(p.spend)}), last(market(q).run(q.X), p.retire), {spend: less}]); }
-        if (!p.stopped) [5, 7].forEach(d => { const a = p.retire + d; if (a <= 75 && a < GOAL - 5){ const q = vary(p, {retire: a}); rows.push([t('wy.work', {a, b: p.retire}), last(market(q).run(q.X), a), {retire: a}]); } });
+        const rows = [], last = (st, r) => isFinite(st.mid) && st.mid < 100 ? t('wy.to', {y: yearsTxt(st.mid - r)}) : t('wy.100');
+        const less = tidy(p.spend * 0.9); if (less > 0 && less < p.spend){ const q = vary(p, {spend: less}); rows.push([t('wy.less', {x: money(less), y: money(p.spend)}), last(market(q).run(q.X), p.retire), {spend: less}]); if (rows[0][1] === last(st0, p.retire)) rows.pop(); }
+        if (!p.stopped) [5, 7].forEach(d => { const a = p.retire + d; if (a <= 75 && a < GOAL - 5){ const q = vary(p, {retire: a}); rows.push([t('wy.work', {a, b: p.retire}), join([t('wy.years', {n: d}), last(market(q).run(q.X), a)]), {retire: a}]); } });
         const more = Math.max(10, tidy(Math.max(p.X * 0.125, 10))), s2 = S0.run(p.X + more), mth = Math.round((s2.mid - st0.mid) * 12);
         if (isFinite(mth) && mth > 0 && !p.stopped && !firstThing() && !(sum0 && sum0.left !== null && sum0.left < more)) rows.push([t('wy.more', {x: money(more)}), t(mth === 1 ? 'wy.mth1' : 'wy.mth', {n: mth}), {X: p.X + more}]);
+        // earning more leads when there's time for it to count; close to stopping work, the others do more
+        if (canEarn(p)){ const e = earnSteps(p)[0], r = e ? earnRow(e) : null; if (r) rows.splice(p.retire - p.age >= 10 ? 0 : rows.length, 0, [r[0], r[1], r[2], 'earn']); }
         waysRows = rows; if (weak() && !tr) paintWays();
       }, 30);
     }
     W.hidden = false;
     const ft = firstThing();
-    W.innerHTML = '<h2>' + esc(t('wy.h')) + '</h2>' + (ft ? '<div class="go2 first"><p>' + esc(ft.h) + '<small>' + esc(ft.s) + '</small></p><button type="button" class="btn2" data-fold="' + ft.k + '">' + esc(t('ft.see')) + '</button></div>' : '') + (p.incomes.length ? '' : '<div class="go2"><p>' + esc(t('wy.pen')) + '<small>' + esc(t('wy.pen.s')) + '</small></p><button type="button" class="btn2 full" data-fold="fInc">' + esc(t('wy.add')) + '</button></div>') +
-      (waysRows ? waysRows.map(([h, s], i) => '<div class="go2"><p>' + esc(h) + '<small>' + esc(s) + '</small></p><button type="button" class="btn2" data-way="' + i + '">' + esc(t('wy.try')) + '</button></div>').join('') : '<p class="sm">' + esc(t('busy')) + '</p>');
+    W.innerHTML = '<h2>' + esc(t('wy.h')) + '</h2>' + (ft ? '<div class="go2 first"><p>' + esc(ft.h) + '<small>' + esc(ft.s) + '</small></p><button type="button" class="btn2" data-fold="' + ft.k + '">' + esc(t('ft.see')) + '</button></div>' : '') + wayRow(waysRows, true) + (p.incomes.length ? '' : '<div class="go2"><p>' + esc(t('wy.pen')) + '<small>' + esc(t('wy.pen.s')) + '</small></p><button type="button" class="btn2 full" data-fold="fInc" aria-label="' + esc(t('wy.add') + ': ' + t('wy.pen')) + '">' + esc(t('wy.add')) + '</button></div>') +
+      (waysRows ? wayRow(waysRows, false) : '<p class="sm">' + esc(t('busy')) + '</p>');
   }
   let sweet = {token: -1};
   function paintLinks(){
@@ -2127,7 +2178,7 @@
   const closer = () => openSheet('closer', t('ln.closer'), [['pStop', 'lc.stop', 'lc.stop.s'], ['pEnough', 'lc.enough', 'lc.enough.s'], ['pAges', 'lc.ages', 'lc.ages.s'], ['pLife', 'lc.life', 'lc.life.s'], ['compare', 'ln.else', 'lc.else.s'],
     ['pKeep', 'lc.keep', 'lc.keep.s'], ['pPlans', 'lc.plans', 'lc.plans.s'], ['pLeast', 'lc.least', 'lc.least.s'], ['pMethod', 'lc.method', 'lc.method.s']].map(([k, a, b]) => rowHtml(k, t(a), t(b))).join(''));
   const rowHtml = (k, a, b, attr) => '<button type="button" class="row2" ' + (attr || 'data-pane') + '="' + k + '"><span>' + esc(a) + '<small>' + esc(b) + '</small></span><i>›</i></button>';
-  function goPane(k){ if (k === 'closer') closer(); else if (k === 'compare') openCompare(); else if (k === 'ways') openWays(); else openPane(k); }
+  function goPane(k){ if (k === 'closer') closer(); else if (k === 'earn') openEarn(); else if (k === 'land') openLand(); else if (k === 'compare') openCompare(); else if (k === 'ways') openWays(); else openPane(k); }
 
   /* ---------- changing a number ---------- */
   const LEVER = {X: {h: 'ed.X', step: 10}, retire: {h: 'ed.retire', step: 1}, spend: {h: 'ed.spend', step: 10}};
@@ -2234,7 +2285,7 @@
       const x = solve('X', c), a = solve('retire', c), y = solve('spend', c), I = g0('pay'), left = sum0 ? sum0.left : null;
       const rows = [['X', t('w3.X'), x === null ? null : t('w3.X.v', {x: money(x), d: money(x - p.X)}) + (left !== null ? ' ' + t(x - p.X <= left ? 'w3.ok' : 'w3.no', {l: money(Math.max(0, left))}) : ''), x],
         ['retire', t('w3.retire'), a === null ? null : t('w3.retire.v', {a, n: a - p.retire}), a], ['spend', t('w3.spend'), y === null || y <= 0 ? null : t('w3.spend.v', {x: money(y), d: money(p.spend - y)}), y]];
-      $('w3').innerHTML = rows.map(([k, h, s, v]) => '<div class="go2"><p>' + esc(h) + '<small>' + esc(s || t('notPossible')) + '</small></p>' + (s ? '<button type="button" class="btn2" data-lev="' + k + '" data-v="' + v + '">' + esc(t('wy.try')) + '</button>' : '') + '</div>').join('') + '<p class="sm" style="margin-top:10px">' + esc(t('w3.mix')) + '</p>';
+      $('w3').innerHTML = rows.map(([k, h, s, v]) => '<div class="go2"><p>' + esc(h) + '<small>' + esc(s || t('notPossible')) + '</small></p>' + (s ? tryBtn('data-lev="' + k + '" data-v="' + v + '"', h) : '') + '</div>').join('') + '<p class="sm" style="margin-top:10px">' + esc(t('w3.mix')) + '</p>';
     }, 30);
   }
 
@@ -2337,7 +2388,7 @@
     const cap = a => Math.min(a, 100), far = a => a < 100 ? t('bs2.to', {a: Math.floor(a)}) : t('bs2.past'), mids = others.map(x => cap(x.mid)).sort((a, b) => a - b), typical = mids[Math.floor(mids.length / 2)], best = Math.max(...others.map(x => x.good));
     const up = join([t('bs2.up', {g: far(st.good)}), cap(st.good) >= cap(best) + 1 ? t('bs2.best') : '']);
     const usual = join([t('bs2.mid', {m: far(st.mid)}), cap(st.mid) < typical - 2 ? t('bs2.less') : (cap(st.mid) <= typical + 2 ? t('bs2.same') : ''), st.bad - p.retire < 0.75 ? t('bs2.gone') : t('bs2.bad', {b: far(st.bad)})]);
-    return '<div class="sides"><p><b>' + esc(t('bs2.h1')) + '</b> ' + esc(up) + '</p><p><b>' + esc(t('bs2.h2')) + '</b> ' + esc(usual) + '</p>' + (weak() ? '<p>' + esc(t(p.stopped ? 'bs2.sureS' : 'bs2.sure')) + '</p>' : '') + '</div>';
+    return '<div class="sides"><p><b>' + esc(t('bs2.h1')) + '</b> ' + esc(up) + '</p><p><b>' + esc(t('bs2.h2')) + '</b> ' + esc(usual) + '</p>' + (sum0 && sum0.dear ? '<p>' + esc(t('bs2.debt', {r: pct(sum0.dear / 100)})) + '</p>' : '') + (weak() ? '<p>' + esc(t(p.stopped ? 'bs2.sureS' : 'bs2.sure')) + '</p>' : '') + '</div>';
   }
   function pickCompare(){
     const full = cmp.length >= 6;
@@ -2429,7 +2480,7 @@
     S('fSteps', p.steps.length ? String(p.steps.length) : t('none')); S('fTwo', t(p.two ? 'on' : 'off'));
     S('fMonth', st(['Left', 'Rate', 'Cash'])); S('fDebt', (g0('sDebtPay') || g0('sDebt')) ? st(['Debt', 'Other', 'Exp']) : t('none'));
     S('fLife', st(['Job', 'House', 'HomePay', 'Car', 'CarPay', 'CarNeed', 'Deps', 'Kids', 'School', 'KidCost', 'Big', 'BigPay', 'Will'])); S('fIns', st(['Health', 'Life', 'HomeIns', 'CarIns', 'Income', 'Critical', 'Accident']));
-    S('fGrow', t('ds.grow', {a: pct(p.growth), b: pct(p.growthR), c: pct(p.infl)})); S('fSet', '');
+    S('fGrow', t(p.growth === p.growthR ? 'ds.grow1' : 'ds.grow', {a: pct(p.growth), b: pct(p.growthR), c: pct(p.infl)})); S('fSet', '');
     document.querySelectorAll('.placenow').forEach(el => { el.textContent = placeName(raw); });
     const p2 = place(raw.place2); document.querySelectorAll('.placenow2').forEach(el => { el.textContent = p2 ? t('pl.' + p2.id) : t('pl.after.now', {g: pct(p.growthR)}); });
   }
@@ -2451,7 +2502,8 @@
     requestAnimationFrame(() => { (field && $(field) ? $(field) : d).scrollIntoView({block: 'start', behavior: 'smooth'}); });
   }
   function fix(k){ if (k === 'ways') return openWays(); goFold(FOLD_OF[k] || 'fLife', $('fd' + k) ? 'fd' + k : null); }
-  const openAdd = () => openSheet('add', t('add.h'), [['fInc', 'add.inc'], ['fOne', 'add.one'], ['fTwo', 'add.two'], ['fDebt', 'add.debt'], ['fSteps', 'add.steps'], ['fMonth', 'add.month'], ['fLife', 'add.life'], ['fIns', 'add.ins'], ['fGrow', 'add.grow']].map(([k, a]) => rowHtml(k, t(a), t(a + '.s'), 'data-fold')).join(''));
+  const openLand = () => openSheet('land', t('add.land'), '<p class="md">' + esc(t('ld.s')) + '</p>' + rowHtml('fInc', t('ld.rent'), t('ld.rent.s'), 'data-fold') + rowHtml('fOne', t('ld.sell'), t('ld.sell.s'), 'data-fold') + '<p class="sm">' + esc(t('ld.note')) + '</p>');
+  const openAdd = () => openSheet('add', t('add.h'), [['fInc', 'add.inc'], ['fOne', 'add.one'], ['land', 'add.land'], ['fTwo', 'add.two'], ['fDebt', 'add.debt'], ['fSteps', 'add.steps'], ['fMonth', 'add.month'], ['fLife', 'add.life'], ['fIns', 'add.ins'], ['fGrow', 'add.grow']].map(([k, a]) => rowHtml(k, t(a), t(a + '.s'), k === 'land' ? 'data-pane' : 'data-fold')).join(''));
 
   /* ---------- Quests ---------- */
   let showGood = false;
@@ -2474,10 +2526,11 @@
     const S = (g0('sSpend') || 0) + (sum0 ? sum0.DP : 0), C = g0('sCash') || 0, mth = new Date().toISOString().slice(0, 7), n = ui.months.length, done = ui.months.includes(mth), rows = [];
     const ft = firstThing();
     if (ft) rows.push([ft.h, ft.s, 'data-fold="' + ft.k + '"', t('ft.see'), false]);
+    if (canEarn(p) && S0) rows.push([t('sq.earn'), t('sq.earn.s'), 'data-pane="earn"', t('ft.see'), false]);
     rows.push([t('sq.pen'), t(p.incomes.length ? 'sq.pen.d' : 'sq.pen.s'), p.incomes.length ? '' : 'data-fold="fInc"', p.incomes.length ? '✓' : t('wy.add'), !!p.incomes.length]);
     if (S > 0) rows.push([t('sq.cash'), C >= S ? t('sq.cash.d') : t('sq.cash.s', {a: money(C), b: money(S)}), C >= S ? '' : 'data-fold="fMonth"', C >= S ? '✓' : t('sq.upd'), C >= S]);
     if (p.X > 0 && !ft) rows.push([t('sq.keep', {x: money(p.X)}), n >= 6 ? t('sq.keep.d') : t('sq.keep.s', {n}), n >= 6 || done ? '' : 'data-month', n >= 6 ? '✓' : (done ? '✓ ' + n + '/6' : t('sq.did')), n >= 6 || done, n < 6]);
-    el.innerHTML = '<h3>' + esc(t('sq.h')) + '</h3><p class="note">' + esc(t('sq.s')) + '</p>' + rows.map(([a, b, at, l, ok, more]) => '<div class="go2"><p>' + esc(a) + '<small>' + esc(b) + (more ? ' <button type="button" class="linkbtn" data-month="past">' + esc(t('sq.past')) + '</button>' : '') + '</small></p>' + (at ? '<button type="button" class="btn2" ' + at + '>' + esc(l) + '</button>' : '<span class="tick' + (ok ? ' on' : '') + '">' + esc(l) + '</span>') + '</div>').join('');
+    el.innerHTML = '<h3>' + esc(t('sq.h')) + '</h3><p class="note">' + esc(t('sq.s')) + '</p>' + rows.map(([a, b, at, l, ok, more]) => '<div class="go2"><p>' + esc(a) + '<small>' + esc(b) + (more ? ' <button type="button" class="linkbtn" data-month="past">' + esc(t('sq.past')) + '</button>' : '') + '</small></p>' + (at ? '<button type="button" class="btn2" ' + at + ' aria-label="' + esc(l + ': ' + a) + '">' + esc(l) + '</button>' : '<span class="tick' + (ok ? ' on' : '') + '">' + esc(l) + '</span>') + '</div>').join('');
   }
 
   /* ---------- journeys: several plans, each with its own name ---------- */
@@ -2739,6 +2792,7 @@
       if (d.fix) return fix(d.fix);
       if (d.lev){ back = []; return openEditor(d.lev, +d.v); }
       if (d.way !== undefined){ trial = Object.assign({}, waysRows[+d.way][2]); return runTrial(); }
+      if (d.earn !== undefined){ const tl = earnRows[+d.earn][2]; closeSheet(); trial = Object.assign({}, tl); showTab('plan'); return runTrial(); }
       if (d.use !== undefined) return useTrial();
       if (d.back !== undefined) return dropTrial();
       if (d.put !== undefined){ delete trial[ed.k]; $('edNum').blur(); return trying() ? runTrial() : (tr = null, paint()); }
