@@ -21,7 +21,7 @@ No build step. Serve the folder with `npm start`, or host it anywhere static (Gi
 npm install                      # first time only
 npx playwright install chromium  # first time only, for the browser test
 npm run check                    # every text the page uses exists
-npm test                         # the check, the maths, and thirteen walks through the page
+npm test                         # the check, the maths, and fifteen walks through the page
 ```
 
 ## Files
@@ -43,12 +43,12 @@ Chart.js 4.4.1 (jsDelivr) and html2canvas 1.4.1 (cdnjs, only when saving an imag
 ## How the maths works (short version)
 
 - **Market test:** 10,000 made-up futures, always the same ones. Each year’s growth is (1 + typical growth) × e^(ups and downs × a random draw), so typical growth stays exact and no year can lose more than everything. The chance is the share of futures where the money lasts to 100, with anything to leave. Shown rounded down to one decimal, never above 99.9%.
-- **Passing a check** takes at least 75% of futures. Levels: under 75% Fragile, 75% Secure, 99% (and surviving a bad first year) Unshakeable; running out even on steady growth is Runs out.
+- **Passing a check** takes at least 75% of futures. Your future climbs by age: 70, 80, 90, 100, never runs out, then savings that never shrink at 5 times the spending. The adventurer uses four rungs of it: before 70, 70, 80 and 100.
 - **Several places:** each has its own good and bad years; related ones mostly move together. How closely is our own rounded estimate (`C` in `js/places.js`). No rebalancing. After you stop work the page uses one calmer mix.
 - **Stop rules** (an age, an amount in today’s prices, or a number of units) are checked once a year; that money then goes to another place or to spending.
 - **A cost before you stop work that the money can’t cover** counts as running out that year.
 - **“How much is enough”** marks where 1% more starts to cost over twice what it did over the first 10%. **“When can I stop”** is the first birthday where carrying on adds under 5% and stopping still leaves 75%.
-- **Growth guesses** are cautious and below or near the long-run record. Bitcoin gets no typical growth, only its swings: its history is too short to guess from.
+- **Growth guesses** are cautious and below or near the long-run record. Bitcoin starts at 8% a year with swings of 70%; its history is too short to support any figure, and the page says so. All growth is before inflation.
 
 ## Privacy
 

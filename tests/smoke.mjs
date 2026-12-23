@@ -41,8 +41,8 @@ const walks = {
     await g.click('#qBack'); await g.click('#qBack'); await setup(g); await g.clean('my plan');
     await g.click('#carryOn'); await g.click('#setGo'); if (!(await g.text('#qErr'))) g.fail('open questions were skipped');
     await g.fill('#sIncome', '5,000'); await g.fill('#sCash', '20,000'); await g.waitForTimeout(100); await g.click('#setGo'); await chips(g, LIFE); await g.click('#setGo'); await chips(g, INS); await g.click('#setGo');
-    await g.fill('#rvName', 'Beach house'); if (!/Level 17/.test(await g.text('#setup'))) g.fail('expected level 17, got ' + await g.text('#setup'));
-    if (!/nearly at the top/.test(await g.text('#setup'))) g.fail('no encouragement for the level'); if (!/You have 10,000 saved and add 1,500 a month/.test(await g.text('#setup'))) g.fail('the reveal doesn’t show their real numbers'); await g.click('#rvQ'); await g.waitForTimeout(1500); await g.clean('quests');
+    await g.fill('#rvName', 'Beach house'); if (!/Level 24/.test(await g.text('#setup'))) g.fail('expected level 24, got ' + await g.text('#setup'));
+    if (!/Be proud of it/.test(await g.text('#setup'))) g.fail('no encouragement for the level'); if (!/You have 10,000 saved and add 1,500 a month/.test(await g.text('#setup'))) g.fail('the reveal doesn’t show their real numbers'); await g.click('#rvQ'); await g.waitForTimeout(1500); await g.clean('quests');
     if (await g.locator('#rankGrid .rk').count() !== 30) g.fail('there should be 30 adventurers');
     // trying a change leaves the plan alone until it's kept
     await g.click('#tabPlan'); await g.click('[data-ed=X]'); await g.click('[data-tg="0.8"]'); await g.until(() => /Level \d+ →/.test(document.getElementById('edChg').textContent));
@@ -135,6 +135,21 @@ const walks = {
     const g = await open('short month, debt and Bitcoin'); await setup(g, { age: '37', now: '20000', later: 'less', saved: '0', place: 'btc', add: '1000' }); await g.click('#carryOn'); await g.fill('#sIncome', '28,000'); await g.fill('#sCash', '500'); await g.click('#setIn .more summary'); await g.fill('#sDebtPay', '12,000'); await g.fill('#sDebt', '480,000'); await g.fill('#sRate', '25'); await g.waitForTimeout(150); await g.click('#setX'); await g.until(() => document.querySelector('#ways [data-pane=earn]'));
     const w = await g.text('#ways'); if (!/5,000 short each month\. You could pause the 1,000 you save for now\. Then you’d be 4,000 short/.test(w)) g.fail('doesn’t say saving can pause: ' + w.slice(0, 200)); if (/16 in 100/.test(await g.text('#answer'))) g.fail('a survey is no help to someone in debt');
     if (await g.evaluate(() => /to be on track|rule of thumb/.test(document.getElementById('atFit').textContent + document.getElementById('atRate').textContent))) g.fail('a target for later while the month runs short'); await g.click('.flag [data-pane=compare]'); await g.until(() => document.querySelector('.sides')); if (!/debt at 25%/.test(await g.text('.sides'))) g.fail('Bitcoin isn’t weighed against the debt');
+  },
+  async 'the ages are steps'() {
+    const g = await open('the ages are steps'); await setup(g, { age: '35', now: '20000', later: 'same', saved: '1500000', add: '9000' });
+    await g.click('#tabQ'); await g.waitForTimeout(700); const f = await g.text('#scFuture'); if (!/Likely to last to 70/.test(f) || !/Next step: last to 80/.test(f)) g.fail('passing 70 isn’t shown as a step: ' + f); if (/not on track/i.test(await g.evaluate(() => document.body.textContent))) g.fail('a plan is called not on track');
+    await g.evaluate(() => { document.getElementById('lvFuture').closest('details').open = true; }); await g.until(() => [...document.querySelectorAll('#lvFuture .lvhow')].length === 5 && [...document.querySelectorAll('#lvFuture .lvhow')].every(e => /To get here|One change/.test(e.textContent)));
+    // what a step asks for really gets there
+    const x = await g.evaluate(() => { const e = [...document.querySelectorAll('#lvFuture li')].find(l => /last to 80/.test(l.textContent)); return /add ([\d,]+) a month/.exec(e.textContent)[1]; });
+    await g.fill('#monthly', x).catch(() => g.evaluate(v => { const m = document.getElementById('monthly'); m.value = v; m.dispatchEvent(new Event('input', { bubbles: true })); }, x)); await g.waitForTimeout(500); if (!/Likely to last to 80/.test(await g.text('#scFuture'))) g.fail(`adding ${x} should reach 80: ` + await g.text('#scFuture'));
+  },
+  async 'each place has its own growth'() {
+    const g = await open('each place has its own growth'); await setup(g, { saved: '200000', add: '2000', place: 'btc' }); const set = x => g.evaluate(x => { document.getElementById('place').value = 'split'; document.getElementById('placeMix').value = JSON.stringify([{ p: 'world', a: 100000, m: 500 }, { p: 'btc', a: 100000, m: 1500, g: x, rule: { k: 'unit', v: 1, price: 150000 }, to: 0 }]); const m = document.getElementById('monthly'); m.dispatchEvent(new Event('input', { bubbles: true })); }, x);
+    const seen = []; for (const x of [undefined, 6]) { await set(x); await g.waitForTimeout(1500); seen.push(await g.evaluate(() => document.getElementById('answer').innerText)); } if (seen[0] === seen[1]) g.fail('typing a growth for Bitcoin changed nothing');
+    await g.evaluate(() => { const k = 'paying-in-stop-v4', s = JSON.parse(localStorage.getItem(k)); Object.assign(s.raw, { place: 'btc', placeMix: '', growth: '0' }); localStorage.setItem(k, JSON.stringify(s)); }); await g.reload(); await g.waitForTimeout(600); if (await g.inputValue('#growth') !== '8') g.fail('an older Bitcoin plan should move to 8%, got ' + await g.inputValue('#growth'));
+    await set(6); await g.waitForTimeout(1200);
+    await g.click('#tabDet'); if (await g.locator('#growth').isVisible()) g.fail('one growth rate shown for several places');
   },
   async 'very large text'() {
     const g = await open('very large text', '', () => document.addEventListener('DOMContentLoaded', () => { document.documentElement.style.fontSize = '175%'; document.body.style.fontSize = '1rem'; })); await g.setViewportSize({ width: 360, height: 740 });
