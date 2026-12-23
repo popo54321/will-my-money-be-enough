@@ -262,7 +262,35 @@ const walks = {
     await g.click('#exStart'); await g.click('#skinPick [data-skin=dino]'); await g.waitForTimeout(900); if (await g.evaluate(() => document.documentElement.dataset.skin) !== 'dino') g.fail('the theme didn’t change');
     await setup(g, { saved: '30000000', add: '5000' }); await g.click('#carryOn'); await g.fill('#sIncome', '30,000'); await g.fill('#sCash', '60,000'); await g.waitForTimeout(100); await g.click('#setGo'); await chips(g, { ...LIFE, sHouse: 'own' }); await g.click('#setGo'); await chips(g, { ...INS, sHomeIns: 'yes' }); await g.click('#setGo');
     if (!/Level 29/.test(await g.text('#setup'))) g.fail('expected level 29, got ' + await g.text('#setup')); await g.click('#rvP'); await g.waitForTimeout(300); if (!/99.9%/.test(await g.text('#answer'))) g.fail('the highest chance shown is 99.9%'); await g.clean('top level');
-  }
+  },
+  async 'investments from Money Tracking'() {
+    const app = () => { const hs = [{ id: 'a', name: 'S&P 500 fund', value: 300000, monthly: 5000 }, { id: 'b', name: 'Growth plan', value: 100000, monthly: 0 }, { id: 'c', name: 'Bitcoin', value: 50000, monthly: 1000, kind: 'btc' }, { id: 'd', name: 'World fund', value: 40000, monthly: 0 }, { id: 'e', name: 'Sam’s fund', value: 9000, monthly: 0, by: 'Sam' }]; window.__hs = hs;
+      Object.defineProperty(window, 'parent', { value: { mtCalcHost: { holdings: () => JSON.parse(localStorage.getItem('test-hs') || 'null') || hs } } }); try { localStorage.setItem('paying-in-lang-v1', 'th'); } catch (e) {} };
+    const row = (i, k) => `#apBox [data-ap="${i}"][data-k=${k}]`, mix = g => g.evaluate(() => JSON.parse(document.getElementById('placeMix').value || '[]')), num = async (g, id) => +(await g.inputValue(id)).replace(/,/g, '');
+    // someone new: straight from the question about savings
+    let g = await open('investments, first test', '?look=cream&skin=dino', app);
+    if (await g.evaluate(() => document.documentElement.lang) !== 'en-GB' || await g.evaluate(() => localStorage.getItem('paying-in-lang-v1')) !== 'th') g.fail('the app should be in English and leave the website’s language alone');
+    if (await g.locator('.langbtn').count()) g.fail('a language button inside the app');
+    await next(g); await g.fill('#qIn', '30'); await next(g); await g.fill('#qIn', '60'); await next(g); await g.fill('#qIn', '19000'); await next(g); await g.click('[data-ch=less]'); await next(g); await g.click('#setup [data-apopen]'); await g.clean('the list');
+    if (await g.inputValue(row(0, 'p')) !== 'sp500' || await g.inputValue(row(2, 'p')) !== 'btc' || await g.inputValue(row(3, 'p')) !== 'world' || !/doesn’t say/.test(await g.text('#apBox .spart:nth-of-type(2)'))) g.fail('names were read wrongly'); if (await g.locator(row(4, 'on')).isChecked()) g.fail('someone else’s money was ticked');
+    await g.click(row(3, 'on')); await g.click('#apGo'); if (await g.locator('#spBox .spart').count() !== 3 || !/450,000 now, 6,000/.test(await g.text('#spTot'))) g.fail('the first test didn’t get them: ' + await g.text('#spTot'));
+    await next(g); await g.click('[data-ch=no]'); await next(g); await planOnly(g); await g.waitForTimeout(500);
+    if (await num(g, '#start') !== 450000 || (await mix(g)).map(h => h.n).join() !== 'S&P 500 fund,Growth plan,Bitcoin') g.fail('the plan didn’t keep them apart');
+    // the app's values move on: the button says so, and what was set here stays
+    if (!/Change what/.test(await g.text('#apBtn'))) g.fail('nothing had changed yet');
+    await g.click('[data-ed=place]'); await g.click('#sheetIn [data-ed=split]'); await g.selectOption('[data-sp="1"][data-k=p]', 'gold'); await g.selectOption('[data-sp="2"][data-k=rk]', 'age'); await g.fill('[data-sp="2"][data-k=rv]', '45'); await g.selectOption('[data-sp="2"][data-k=to]', '0'); await g.click('#spAdd'); await g.selectOption('[data-sp="3"][data-k=p]', 'bank'); await g.fill('[data-sp="3"][data-k=a]', '20000'); await g.click('#spSave'); await g.click('[data-use]');
+    await g.evaluate(() => { __hs[0].value = 360000; localStorage.setItem('test-hs', JSON.stringify(__hs)); }); await g.reload(); await g.waitForTimeout(700); if (await g.locator('#sheet').isVisible()) await g.click('#sheetX');
+    if (!/now has 510,000, this plan has 450,000/.test(await g.text('#apBtn'))) g.fail('no word about new values: ' + await g.text('#apBtn')); await g.click('#apBtn'); if (!(await g.locator('#apKeep').isChecked())) g.fail('the bank money typed here would be lost');
+    await g.click(row(3, 'on')); await g.click('#apGo'); await g.clean('trying it'); if (!/570,000/.test(await g.text('#tiles'))) g.fail('the new total isn’t shown while trying'); if (await num(g, '#start') !== 470000) g.fail('trying changed the plan'); await g.click('[data-use]'); await g.waitForTimeout(300);
+    const m = await mix(g); if (await num(g, '#start') !== 570000 || m.length !== 5 || m[1].p !== 'gold' || m[2].rule.v !== 45 || m[m[2].to].n !== 'S&P 500 fund' || m[4].p !== 'bank') g.fail('the update lost something: ' + JSON.stringify(m));
+    // a plan with one place: its monthly amount stays when the app has none
+    g = await open('investments, one place', '?look=night&skin=space', app); await g.evaluate(() => { __hs.forEach(h => { h.monthly = 0; }); localStorage.setItem('test-hs', JSON.stringify(__hs)); localStorage.setItem('paying-in-stop-v4', JSON.stringify({ raw: { age: '40', retire: '60', start: '200,000', monthly: '7,000', spend: '20,000', place: 'world', growth: '8', growth2: '5.5', gv: 4 }, ui: { done: true } })); }); await g.reload(); await g.waitForTimeout(700);
+    await g.click('#apBtn'); if (await g.locator('#apKeep').isChecked()) g.fail('the same money would count twice'); if (!/7,000 a month/.test(await g.text('#apStay'))) g.fail('it doesn’t say the monthly amount stays'); await g.click('#apGo'); await g.click('[data-use]'); await g.waitForTimeout(300);
+    if (await num(g, '#start') !== 490000 || Math.abs(await num(g, '#monthly') - 7000) > 3 || await g.inputValue('#growth2') !== '5.5') g.fail('the total, the monthly amount or the typed growth is wrong');
+    // the tour's example numbers never reach what's saved
+    g = await open('the app’s tour', '?look=cream', () => { Object.defineProperty(window, 'parent', { value: { mtCalcHost: { holdings: () => [], demo: { start: '170,000', monthly: '8,000', age: '32', spend: '30,000', sSpend: '28,000', place: 'world' } } } }); });
+    if (!/170,000/.test(await g.text('#tiles')) || await g.locator('#setup').isVisible()) g.fail('the tour’s numbers aren’t shown'); if (await g.evaluate(() => localStorage.getItem('paying-in-stop-v4') || localStorage.getItem('paying-in-journeys-v1'))) g.fail('the tour’s numbers were saved');
+  },
 };
 // six at a time: more pages than that starve each other and time out
 const queue = Object.entries(walks), total = queue.length;

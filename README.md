@@ -13,7 +13,7 @@ A friendly, gamified money planner for a phone. One short test, 11 pages, tells 
 
 It’s for fun and exploring, not financial advice. The maths is real, but it runs on guesses about the future that the user chooses.
 
-> The Money Tracking app (https://popo54321.github.io/Money-Tracking/) has a built-in copy of this calculator. New work happens here first and is copied over once it’s ready.
+> The Money Tracking app (https://popo54321.github.io/Money-Tracking/) has a built-in copy of this calculator, in English only. New work happens here first; `scripts/sync_retire.py` there copies it over.
 
 ## Run it
 
@@ -62,7 +62,6 @@ Everything stays in the user's browser (`localStorage`). Nothing is sent anywher
 
 ## Known issues and next steps
 
-- **Not in Money Tracking yet.** `scripts/sync_retire.py` there needs updating for this layout first. The app’s “Use Investments & wealth” button copies every holding; it should let people pick which ones are for retirement.
 - **Older iPhones** may clear a website’s data after about a week unused; adding it to the home screen avoids that.
 - **Share inside claude.ai** is blocked by the viewer, so only the save buttons show there.
 - The figures for Thai shares come from a newspaper report of the stock exchange’s research; replace them with an official source when there is one.

@@ -26,6 +26,7 @@
     <section class="card" aria-labelledby="h-nums">
       <div class="hd"><h2 id="h-nums" data-t="nums.h"></h2><span data-t="nums.tap"></span></div>
       <div class="tiles" id="tiles"></div>
+      <button class="addbtn" id="apBtn" type="button" data-apopen hidden></button>
       <button class="addbtn" id="addBtn" type="button" data-t="add.btn"></button>
       <div class="added" id="added"></div>
     </section>
@@ -146,9 +147,9 @@
     <details class="fold" id="fSet"><summary><span data-t="dt.settings"></span><small id="fSetS"></small></summary><div class="foldin">
       <div class="showas"><span data-t="showAs"></span><div class="seg" id="unitSeg"><button type="button" data-v="cash" aria-pressed="true" data-t="u.cash"></button><button type="button" data-v="real" aria-pressed="false" data-t="u.real"></button></div></div>
       <p class="note" id="unitExplain" style="margin:6px 0 0"></p>
-      <div class="showas"><span data-t="lang"></span><div class="seg" id="langSeg"></div></div>
+      <div class="showas" id="langRow"><span data-t="lang"></span><div class="seg" id="langSeg"></div></div>
       <div class="showas" id="skinRow"><span data-t="skin"></span><div class="skins" id="skinSeg"></div></div>
-      <div class="showas"><span data-t="look"></span><div class="seg" id="lookSeg"><button type="button" data-v="cream" aria-pressed="true" data-t="look.cream"></button><button type="button" data-v="night" aria-pressed="false" data-t="look.night"></button></div></div>
+      <div class="showas" id="lookRow"><span data-t="look"></span><div class="seg" id="lookSeg"><button type="button" data-v="cream" aria-pressed="true" data-t="look.cream"></button><button type="button" data-v="night" aria-pressed="false" data-t="look.night"></button></div></div>
       <div class="showas"><span data-t="copy.h"></span><div class="seg"><button class="btn2" id="copySave" type="button" data-t="copy.save"></button><button class="btn2" id="copyLoad" type="button" data-t="copy.load"></button><input type="file" id="copyFile" accept="application/json,.json" hidden></div></div>
       <p class="note" style="margin:6px 0 0" data-t="copy.note"></p><p class="note" id="copyMsg" role="status"></p>
       <button class="reset" id="reset" type="button" data-t="reset"></button>

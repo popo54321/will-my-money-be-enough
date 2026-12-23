@@ -5,6 +5,9 @@
   const $ = id => document.getElementById(id);
   const STORE = 'paying-in-stop-v4', PLANS = 'paying-in-plans-v1';
   const FONT = '"Nunito", system-ui, -apple-system, "Segoe UI", sans-serif';
+  // inside Money Tracking: the app saves and shares files, hands over its investments (HOST.holdings) and, during its tour, example numbers (HOST.demo)
+  const HOST = (() => { try { return window.parent !== window && window.parent.mtCalcHost ? window.parent.mtCalcHost : null; } catch(e){ return null; } })();
+  const IN_APP = new URLSearchParams(location.search).has('look'), PUBLIC_URL = 'https://popo54321.github.io/will-my-money-be-enough/';
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
   // Plans are tested to 100. MAX_AGE is as far as the steady-growth model runs; FH is the 100 years after retirement used for “never runs out”.
   const GOAL = 100, MAX_AGE = 120, FH = 1200;
@@ -324,9 +327,13 @@
       if (p.pGrowth === null && p.pVol1 === null) hold.forEach((h, i) => { h.a += p.pStart * wA(ps[i]); h.pm = p.pX * h.s; });
       else hold.push({id: 'partner', f: p.feeAuto ? 0 : p.fees, f2: p.feeAuto ? 0 : p.fees, g: p.pGrowth === null ? p.ownGrowth : p.pGrowth, v: p.pVol1 === null ? p.ownVol1 : p.pVol1, g2: p.ownGrowthR, v2: p.ownVol2, a: p.pStart, s: 0, pm: p.pX, rule: null, to: -1});
     }
+    // the same place more than once, such as three funds that all follow the world: they move together, so one sum does for all of them
+    { const kept = [], to = [];
+      hold.forEach((h, i) => { h.part = i; const same = h.rule || !PLACES.by(h.id) ? -1 : kept.findIndex(k => !k.rule && k.id === h.id && k.g === h.g); if (same < 0){ to.push(kept.length); kept.push(h); } else { to.push(same); const k = kept[same]; k.a += h.a; k.s += h.s; k.pm += h.pm; } });
+      if (kept.length < hold.length){ kept.forEach(h => { if (h.to >= 0) h.to = to[h.to]; }); hold.splice(0, hold.length, ...kept); } }
     // steady growth, year by year, following the stop rules
     // the plan's fee, for the steady-growth sums: each place's, by how much is in it
-    if (p.feeAuto){ const w = h => h.a + p.X * h.s * 120 + h.pm * 120, W = hold.reduce((s, h) => s + w(h), 0); p.fees = W > 0 ? hold.reduce((s, h) => s + w(h) * h.f, 0) / W : hold.reduce((s, h) => s + h.f, 0) / n; p.feesR = p.here ? p.fees : W > 0 ? hold.reduce((s, h) => s + w(h) * h.f2, 0) / W : hold.reduce((s, h) => s + h.f2, 0) / n; }
+    if (p.feeAuto){ const w = h => h.a + p.X * h.s * 120 + h.pm * 120, W = hold.reduce((s, h) => s + w(h), 0); p.fees = W > 0 ? hold.reduce((s, h) => s + w(h) * h.f, 0) / W : hold.reduce((s, h) => s + h.f, 0) / hold.length; p.feesR = p.here ? p.fees : W > 0 ? hold.reduce((s, h) => s + w(h) * h.f2, 0) / W : hold.reduce((s, h) => s + h.f2, 0) / hold.length; }
     const mr = (g, f) => Math.pow((1 + g) * (1 - f) / (1 + p.infl), 1 / 12) - 1, N = p.years, H2 = p.two ? Math.max(0, p.pRetire - p.pAge) : 0;
     const u = m => Math.pow(1 + p.raise, Math.floor(m / 12)) / Math.pow(1 + p.infl, (m + 1) / 12);
     const pot = hold.map(h => h.a), price = hold.map(h => h.rule ? h.rule.price : 0), off = hold.map(() => false), on = [];
@@ -1345,8 +1352,6 @@
     } finally { wrap.remove(); }
   }
   // inside Money Tracking the app saves and shares files (its built-in browser can't), and links point to the public page
-  const HOST = (() => { try { return window.parent !== window && window.parent.mtCalcHost ? window.parent.mtCalcHost : null; } catch(e){ return null; } })();
-  const IN_APP = new URLSearchParams(location.search).has('look'), PUBLIC_URL = 'https://popo54321.github.io/will-my-money-be-enough/';
   const IMG_NAME = 'my-money-adventure.png', IMG_SHORT = 'my-money-adventure-short.png';
   // Inside the claude.ai viewer the page can only save files through the `downloads` capability,
   // and the Web Share API is blocked by the frame. Hosted on its own (GitHub Pages, Netlify...),
@@ -1912,7 +1917,8 @@
   const setIn = (id, v) => { $(id).value = v; };
   const num = v => Math.round(v).toLocaleString('en-GB');
   const place = id => PLACES.by(id);
-  const placeName = raw => raw.place === 'split' ? t('pl.split', {n: (splitOf(raw.placeMix) || []).length}) : (place(raw.place) ? t('pl.' + raw.place) : t('pl.ownNow', {a: pctG((g0('growth') || 0) / 100), b: pctG((g0('growth2') || 0) / 100)}));
+  const splitName = ps => ps.length === 1 ? ps[0].n || (ps[0].p === 'own' ? t('pl.own') : t('pl.' + ps[0].p)) : t('pl.split', {n: ps.length});
+  const placeName = raw => raw.place === 'split' ? splitName(splitOf(raw.placeMix) || []) : (place(raw.place) ? t('pl.' + raw.place) : t('pl.ownNow', {a: pctG((g0('growth') || 0) / 100), b: pctG((g0('growth2') || 0) / 100)}));
   function planOf(tl){
     const raw = readRaw();
     if (tl.place) Object.assign(raw, tl.place.raw);
@@ -2071,7 +2077,8 @@
     const p = state.p, raw = readRaw(), q = tr ? tr.p : p;
     const val = (k, pp) => k === 'start' ? money(pp.start) : k === 'X' ? money(pp.X) : k === 'retire' ? (pp.noRetire ? t('n.never') : pp.stopped ? t('n.stopped') : String(pp.retire)) : money(pp.spend);
     $('tiles').innerHTML = TILES.map(([k, l]) => {
-      const on = trial[k] !== undefined;
+      // a split being tried can bring its own total and monthly amount
+      const on = trial[k] !== undefined || (!!trial.place && ((k === 'start' && Math.abs(q.start - p.start) > 0.5) || (k === 'X' && Math.abs(q.X - p.X) > 0.5)));
       return '<button type="button" class="tile' + (on ? ' dash' : '') + '" data-ed="' + k + '"><small>' + esc(t(k === 'retire' && p.keeps ? 'n.keeps' : l)) + '</small><b>' + esc(val(k, on ? q : p)) + (on ? ' <small>' + esc(t('was', {x: val(k, p)})) + '</small>' : '') + '</b>' +
         (on ? '<span class="tag2">' + esc(t('trying')) + '</span>' : (ui.example ? '<span class="tag2 ex">' + esc(t('ex.tag')) + '</span>' : '<i aria-hidden="true">✎</i>')) + '</button>';
     }).join('') + '<button type="button" class="tile wide' + (trial.place ? ' dash' : '') + '" data-ed="place"><small>' + esc(t('pl.in')) + '</small><b>' + esc(trial.place ? trial.place.name : placeName(raw)) + '</b>' +
@@ -2084,6 +2091,7 @@
     if (p.two) add.push(['fTwo', t('ad.two')]);
     $('added').innerHTML = add.map(([f, x]) => '<button type="button" data-fold="' + f + '">' + esc(x) + '\u00a0✎</button>').join('');
     $('exBar').hidden = !ui.example;
+    paintApp();
   }
   // the steps with their chances, evenly spaced under the graph
   function path(st){
@@ -2492,14 +2500,16 @@
     drawSplit();
   }
   const ruleTxt = r => !r || !(r.v > 0) ? t('sp.r.none') : r.k === 'age' ? t('sp.r.age.v', {a: r.v}) : r.k === 'amt' ? t('sp.r.amt.v', {x: money(r.v)}) : (r.v === 1 ? t('sp.r.unit1.v') : t('sp.r.unit.v', {n: r.v}));
+  function placeOpts(c){
+    const o = x => '<option value="' + x.id + '"' + (x.id === c ? ' selected' : '') + '>' + x.icon + ' ' + esc(t('pl.' + x.id)) + '</option>';
+    return PLACES.all.filter(x => x.top).map(o).join('') + GROUPS.map(([g, l]) => '<optgroup label="' + esc(t(l)) + '">' + PLACES.all.filter(x => x.grp === g).map(o).join('') + '</optgroup>').join('') + '<option value="own"' + (c === 'own' ? ' selected' : '') + '>✎ ' + esc(t('pl.own')) + '</option>';
+  }
   function drawSplit(){
     const box = $('spBox'); if (!box) return;
-    const opts = c => { const o = x => '<option value="' + x.id + '"' + (x.id === c ? ' selected' : '') + '>' + x.icon + ' ' + esc(t('pl.' + x.id)) + '</option>';
-      return PLACES.all.filter(x => x.top).map(o).join('') + GROUPS.map(([g, l]) => '<optgroup label="' + esc(t(l)) + '">' + PLACES.all.filter(x => x.grp === g).map(o).join('') + '</optgroup>').join('') + '<option value="own"' + (c === 'own' ? ' selected' : '') + '>✎ ' + esc(t('pl.own')) + '</option>'; };
     const inp = (i, k, v, l, suf) => '<label class="mini"><span>' + esc(l) + '</span><span class="box"><input data-sp="' + i + '" data-k="' + k + '" inputmode="decimal" autocomplete="off" value="' + (v === undefined || v === null || v === '' ? '' : (k === 'rv' || k === 'rp' || k === 'v' ? v : k === 'g' ? (+v || 0).toFixed(2) : num(+v || 0))) + '">' + (suf ? '<span class="suf">' + suf + '</span>' : '') + '</span></label>';
     box.innerHTML = '<p class="note">' + esc(t('sp.s')) + '</p>' + sp.map((h, i) => {
-      const r = h.rule || {k: ''}, nm = x => x.p === 'own' ? t('pl.own') : t('pl.' + x.p);
-      return '<div class="spart"><div class="sphead"><span class="box"><select data-sp="' + i + '" data-k="p" aria-label="' + esc(t('sp.where')) + '">' + opts(h.p) + '</select></span>' + (sp.length > 1 ? '<button type="button" class="xbtn" data-sprm="' + i + '" aria-label="' + esc(t('x.rm')) + '">✕</button>' : '') + '</div>' +
+      const r = h.rule || {k: ''}, nm = x => x.n ? x.n : x.p === 'own' ? t('pl.own') : t('pl.' + x.p);
+      return '<div class="spart">' + (h.n ? '<p class="spn">' + esc(h.n) + '</p>' : '') + '<div class="sphead"><span class="box"><select data-sp="' + i + '" data-k="p" aria-label="' + esc(t('sp.where')) + '">' + placeOpts(h.p) + '</select></span>' + (sp.length > 1 ? '<button type="button" class="xbtn" data-sprm="' + i + '" aria-label="' + esc(t('x.rm')) + '">✕</button>' : '') + '</div>' +
         '<div class="mini2">' + inp(i, 'a', h.a, t('sp.a')) + inp(i, 'm', h.m, t('sp.m')) + '</div>' + '<div class="mini2">' + inp(i, 'g', rateOf(h).g, t('sp.g'), '%') + (h.p === 'own' ? inp(i, 'v', h.v, t('sp.v'), '%') : '<p class="sm spg">' + esc(h.p === 'btc' ? t('sp.g.btc') : rateOf(h).f > 0 ? t('sp.g.f', {f: rateOf(h).f + '%'}) : t('sp.g.s')) + '</p>') + '</div>' +
         '<label class="mini"><span>' + esc(t('sp.r')) + '</span><span class="box"><select data-sp="' + i + '" data-k="rk"><option value="">' + esc(t('sp.r.none')) + '</option>' + ['age', 'amt', 'unit'].map(k => '<option value="' + k + '"' + (r.k === k ? ' selected' : '') + '>' + esc(t('sp.r.' + k)) + '</option>').join('') + '</select></span></label>' +
         (r.k ? '<div class="mini2">' + inp(i, 'rv', r.v, t('sp.r.' + r.k + '.l')) + (r.k === 'unit' ? inp(i, 'rp', r.price, t('sp.price')) : '') + '</div><label class="mini"><span>' + esc(t('sp.then')) + '</span><span class="box"><select data-sp="' + i + '" data-k="to"><option value="">' + esc(t('sp.spend')) + '</option>' + sp.map((x, j) => j === i ? '' : '<option value="' + j + '"' + (h.to !== undefined && h.to !== '' && +h.to === j ? ' selected' : '') + '>' + esc(t('sp.to', {n: nm(x)})) + '</option>').join('') + '</select></span></label>' : '') + '</div>';
@@ -2525,8 +2535,99 @@
     return {place: 'split', place2: '', placeMix: JSON.stringify(sp), start: num(A), monthly: num(M), growth: av2('g'), vol1: String(av('v')), growth2: av2('g2'), vol2: String(av('v2'))};
   }
   function saveSplit(){
-    trial = {place: {raw: splitRaw(), name: t('pl.split', {n: sp.length})}};
+    trial = {place: {raw: splitRaw(), name: splitName(sp)}};
     back = []; closeSheet(); showTab('plan'); runTrial(); window.scrollTo(0, 0);
+  }
+
+  /* ---------- investments kept in Money Tracking ---------- */
+  // The app hands over each investment on its own: [{id, name, value, monthly, kind, by}] in its main currency. Here someone ticks the ones
+  // that are for later in life and says what each is most like. In the split each keeps its id (src) and name (n), so its value can be
+  // brought up to date later without losing the rest. by: whose it is, when it's shared from another phone.
+  function appHoldings(){
+    if (!HOST || !HOST.holdings) return [];
+    try { return HOST.holdings().filter(h => h.value > 0); } catch(e){ return []; }
+  }
+  // what a name most likely is, or null when it doesn't say
+  const KINDS = [['btc', /bitcoin|\bbtc\b|บิตคอยน์|บิทคอยน์/i], ['gold', /\bgold\b|ทอง/i], ['ndx', /nasdaq|\bqqqm?\b|\bndx\b/i], ['sp500', /s\s?&\s?p|\bsp\s?500|us\s?500|\bvoo\b|\bspy\b|\bivv\b/i],
+    ['reit', /\breits?\b|property|อสังหา/i], ['mmf', /money market|\bmmf\b|ตลาดเงิน/i], ['thbond', /thai bond|ตราสารหนี้|พันธบัตร/i], ['bond', /\bbonds?\b|treasur|\bbndw?\b/i],
+    ['em', /emerging|china|vietnam|india|\bvwo\b|เวียดนาม|จีน|อินเดีย/i], ['set', /\bSET\s?(50|100)?\b|\bTDEX\b|\b[Tt]hai (shares|stocks|equity)|หุ้นไทย/], ['world', /world|global|\bvt\b|\bvwra\b|acwi|หุ้นโลก/i],
+    ['mix', /60\s?\/\s?40|balanced|provident|\bpvd\b|กองทุนสำรองเลี้ยงชีพ|\baor\b/i], ['deposit', /fixed deposit|ฝากประจำ/i], ['bank', /savings account|ออมทรัพย์/i]];
+  const guessKind = h => PLACES.by(h.kind) ? h.kind : (KINDS.find(([, re]) => re.test(h.name)) || [null])[0];
+  let ap = null;
+  const inSetup = () => !$('setup').hidden;
+  // the places the plan uses now, with the amounts it uses now
+  function partsNow(){
+    if (inSetup()) return ui.a.place === 'split' ? (sp || ui.a.split || []) : [];
+    const raw = readRaw(), p = state.p, ps = raw.place === 'split' ? splitOf(raw.placeMix) : null;
+    if (!ps) return p.start > 0 || p.X > 0 ? [Object.assign({p: PLACES.by(raw.place) ? raw.place : 'own', a: Math.round(p.start), m: Math.round(p.X)}, PLACES.by(raw.place) ? {} : {g: g0('growth') || 0, v: g0('vol1') || 0})] : [];
+    const A = ps.reduce((s, h) => s + (+h.a || 0), 0), M = ps.reduce((s, h) => s + (+h.m || 0), 0);
+    return ps.map(h => Object.assign({}, h, {a: A > 0 ? Math.round(p.start * h.a / A) : +h.a || 0, m: M > 0 ? Math.round(p.X * h.m / M) : +h.m || 0}));
+  }
+  function openApp(){
+    const now = partsNow(), linked = now.some(h => h.src);
+    ap = {now, keep: linked, rest: now.filter(h => !h.src), stopped: inSetup() ? !!ui.a.stopped : state.p.stopped,
+      rows: appHoldings().map(h => { const was = now.find(x => x.src === h.id), k = guessKind(h);
+        return {id: h.id, name: h.name, by: h.by, value: Math.round(h.value), was, sure: !!was || !!k, on: linked ? !!was : !h.by, p: was ? was.p : k || 'mix', m: was ? was.m : Math.round(h.monthly || 0)}; })};
+    openSheet('ap', t('ap.h'), '<div id="apBox"></div>', {again: () => { openSheet('ap', t('ap.h'), '<div id="apBox"></div>', {replace: true}); drawApp(); }});
+    drawApp();
+  }
+  const apRest = () => ap.rest.reduce((s, h) => s + (+h.a || 0), 0);
+  function drawApp(){
+    const box = $('apBox'); if (!box) return;
+    box.innerHTML = '<p class="note">' + esc(t('ap.s')) + '</p>' + ap.rows.map((r, i) => '<div class="spart"><label class="tog"><input type="checkbox" data-ap="' + i + '" data-k="on"' + (r.on ? ' checked' : '') + '> <span><b>' + esc(r.name) + '</b><small>' + esc(join([money(r.value), r.by ? t('ap.by', {n: r.by}) : ''], ' · ')) + '</small></span></label>' +
+      (r.on ? '<label class="mini"><span>' + esc(t('ap.kind')) + '</span><span class="box"><select data-ap="' + i + '" data-k="p">' + placeOpts(r.p) + '</select></span></label>' +
+        (ap.stopped ? '' : '<label class="mini side"><span>' + esc(t('sp.m')) + '</span><span class="box"><input data-ap="' + i + '" data-k="m" inputmode="decimal" autocomplete="off" value="' + num(r.m) + '"></span></label>') + (r.sure ? '' : '<p class="sm">' + esc(t('ap.check')) + '</p>') : '') + '</div>').join('') +
+      (apRest() > 0 ? '<label class="tog"><input type="checkbox" id="apKeep"' + (ap.keep ? ' checked' : '') + '> <span>' + esc(t('ap.keep', {x: money(apRest())})) + '<small>' + esc(t('ap.keep.s')) + '</small></span></label>' : '') +
+      '<p class="sptot" id="apTot"></p><p class="sm" id="apStay"></p><p class="warn" id="apErr" role="alert"></p><div class="btns"><button type="button" class="bigbtn" id="apGo">' + esc(t(inSetup() ? 'ap.use' : 'sp.see')) + '</button></div>' + (ap.stopped ? '' : '<p class="sm">' + esc(t('ap.m')) + '</p>');
+    apTotal();
+  }
+  function apTotal(){
+    const ps = apParts(), M = ps.reduce((s, h) => s + h.m, 0), X = inSetup() ? 0 : state.p.X;
+    $('apTot').textContent = ap.stopped ? t('ap.tot', {a: money(ps.reduce((s, h) => s + h.a, 0))}) : t('sp.tot', {a: money(ps.reduce((s, h) => s + h.a, 0)), m: money(M || X)});
+    $('apStay').textContent = ps.length && !M && X > 0 ? t('ap.stay', {x: money(X)}) : '';
+    $('apErr').textContent = '';
+  }
+  // the split this makes: the ticked ones, then what was typed here before if it stays
+  function apParts(){
+    const from = [], ps = [];
+    const add = (h, old) => { if (h.p === 'own'){ if (h.g === undefined) h.g = 7; if (h.v === undefined) h.v = 15; } from.push(old); ps.push(h); };
+    ap.rows.filter(r => r.on).forEach(r => { const w = r.was, h = {p: r.p, n: r.name, src: r.id, a: r.value, m: ap.stopped ? 0 : r.m};
+      if (w){ if (w.p === r.p) ['g', 'v'].forEach(k => { if (w[k] !== undefined) h[k] = w[k]; }); if (w.rule){ h.rule = w.rule; h.to = w.to; } } add(h, w); });
+    if (ap.keep) ap.rest.forEach(h => add(Object.assign({}, h), h));
+    // where the money goes after a stop rule was kept as a row number, so point it at the same place in the new list
+    ps.forEach(h => { if (h.to === undefined || h.to === '' || h.to === null) return; const k = from.indexOf(ap.now[+h.to]); if (k < 0) delete h.to; else h.to = k; });
+    return ps;
+  }
+  function apEdit(e){
+    const el = e.target, r = ap.rows[+el.dataset.ap], k = el.dataset.k;
+    if (k === 'm'){ r.m = Math.max(0, parseFloat(el.value.replace(/[^0-9.]/g, '')) || 0); return apTotal(); }
+    if (k === 'p'){ r.p = el.value; r.sure = true; } else r.on = el.checked;
+    const top = $('sheetIn').scrollTop; drawApp(); $('sheetIn').scrollTop = top;
+    const f = $('apBox').querySelector('[data-ap="' + el.dataset.ap + '"][data-k="' + k + '"]'); if (f) f.focus({preventScroll: true});
+  }
+  function apGo(){
+    const ps = apParts();
+    if (!ps.some(h => h.src)){ $('apErr').textContent = t('ap.none'); return; }
+    if (inSetup()){
+      const A = ui.a; keepTyped(); A.place = 'split'; A.split = ps; A.saved = ps.reduce((s, h) => s + h.a, 0); A.add = ps.reduce((s, h) => s + h.m, 0);
+      sp = null; ui.step = STEPS.indexOf('where'); closeSheet(); document.body.classList.add('noscroll'); return saveStep();
+    }
+    const X = state.p.X, A = ps.reduce((s, h) => s + h.a, 0), raw = readRaw();
+    // nothing typed for each month: what the plan adds now stays, shared out by size
+    if (!ps.some(h => h.m > 0)) ps.forEach(h => { h.m = Math.round(A > 0 ? X * h.a / A : X / ps.length); });
+    sp = ps; const r = splitRaw();
+    // a growth rate typed or picked for after they stop work isn't ours to change
+    if (raw.place2 || !laterIsGuess(raw)) ['place2', 'growth2', 'vol2'].forEach(k => { delete r[k]; });
+    if (ap.stopped) delete r.monthly;
+    trial = {place: {raw: r, name: splitName(ps)}};
+    back = []; closeSheet(); showTab('plan'); runTrial(); window.scrollTo(0, 0);
+  }
+  // the button under “Your numbers”: the first time to bring them in, later to say when the app's values have moved on
+  function paintApp(){
+    const b = $('apBtn'), hs = appHoldings(); b.hidden = !hs.length || !!trial.place;
+    if (b.hidden) return;
+    const mine = partsNow().filter(h => h.src), a = mine.reduce((s, h) => s + h.a, 0), v = mine.reduce((s, h) => s + ((hs.find(x => x.id === h.src) || {}).value || 0), 0);
+    b.textContent = mine.length && Math.abs(v - a) > Math.max(1, a * 0.005) ? t('ap.upd', {a: money(a), b: money(v)}) : t(mine.length ? 'ap.again' : 'ap.btn');
   }
 
   /* ---------- the same plan in each place ---------- */
@@ -2634,7 +2735,7 @@
         const ps = S0.parts(p.X), H = p.years * 12;
         $('spParts').innerHTML = '<h3>' + esc(t('pt.h', {a: p.retire})) + '</h3><p class="note">' + esc(t('pt.s', {u: unitWords()})) + '</p>' + ps.map((x, i) => { const h = p.hold[i];
           return '<div class="ptr"><b>' + esc(h.id === 'partner' ? t('ad.two') : h.id === 'own' ? t('pl.own') : t('pl.' + h.id)) + '</b><div>' + [['pt.bad', x.bad], ['pt.mid', x.mid], ['pt.good', x.good]].map(([k, v]) => '<span><small>' + esc(t(k)) + '</small>' + esc(mon(p, v, H)) + '</span>').join('') + '</div>' +
-            (h.rule ? '<small>' + esc(x.stop !== null ? t('pt.stop', {a: Math.round(x.stop), r: ruleTxt(p.parts[i].rule)}) : t('pt.nostop')) + '</small>' : '') + '</div>'; }).join('');
+            (h.rule ? '<small>' + esc(x.stop !== null ? t('pt.stop', {a: Math.round(x.stop), r: ruleTxt(p.parts[h.part].rule)}) : t('pt.nostop')) + '</small>' : '') + '</div>'; }).join('');
       }
       renderMC(p, R, Object.assign({}, st0, {fan: S0.fan(p.X)}));
     }, 30);
@@ -2760,7 +2861,7 @@
     const heroPic = document.querySelector('#stash .hero svg').outerHTML;
     if (ui.step === 0){
       const js = loadJ().list;
-      el.innerHTML = '<div class="welcome"><div class="langs" role="group" aria-label="ภาษา / Language">' + LANGS.map(([k, n]) => '<button type="button" data-lang="' + k + '" lang="' + k + '" aria-pressed="' + (k === LANG) + '">' + n + '</button>').join('') + '</div><div class="wpic">' + heroPic + '</div><h1 id="qH" tabindex="-1">' + esc(t('wel.h')) + '</h1><p>' + esc(t('wel.s', {n: ALL})) + '</p>' +
+      el.innerHTML = '<div class="welcome">' + (IN_APP ? '' : '<div class="langs" role="group" aria-label="ภาษา / Language">' + LANGS.map(([k, n]) => '<button type="button" data-lang="' + k + '" lang="' + k + '" aria-pressed="' + (k === LANG) + '">' + n + '</button>').join('') + '</div>') + '<div class="wpic">' + heroPic + '</div><h1 id="qH" tabindex="-1">' + esc(t('wel.h')) + '</h1><p>' + esc(t('wel.s', {n: ALL})) + '</p>' +
         (IN_APP ? '' : '<h2>' + esc(t('wel.theme')) + '</h2><div class="skins" id="skinPick"></div>') + '<button type="button" class="bigbtn" id="qNext">' + esc(t('wel.go')) + '</button>' +
         (js.length ? '<button type="button" class="linkbtn ctr" id="qSaved">' + esc(t('wel.saved')) + '</button>' : '<button type="button" class="linkbtn ctr" id="qEx">' + esc(t('wel.ex')) + '</button>') + '<p class="sm ctr">' + esc(t('heads.short')) + ' ' + esc(t('wel.priv')) + '</p></div>';
       if (!IN_APP) drawSkins($('skinPick'));
@@ -2774,7 +2875,7 @@
         q = t(A.stopped ? 'q.laterS' : 'q.later'); h = t('q.later.s', {x: money(A.now || 0)}); const o = [['same', A.now], ['less', tidy(A.now * 0.8)], ['more', tidy(A.now * 1.2)]];
         b = o.map(([k, v]) => choice(k, t('q.later.' + k), t('q.month', {x: money(v)}), A.laterK === k)).join('') + choice('own', t('q.later.own'), '', A.laterK === 'own') + (A.laterK === 'own' ? bigIn('qIn', A.later) : '');
       }
-      if (s === 'saved'){ q = t(A.stopped ? 'q.startS' : 'q.start'); h = t(A.stopped ? 'q.startS.s' : 'q.start.s'); b = bigIn('qIn', A.saved) + '<p class="sm">' + esc(t('q.rough')) + '</p>' + (IN_APP ? '<div id="appPot"></div>' : ''); }
+      if (s === 'saved'){ q = t(A.stopped ? 'q.startS' : 'q.start'); h = t(A.stopped ? 'q.startS.s' : 'q.start.s'); b = bigIn('qIn', A.saved) + '<p class="sm">' + esc(t('q.rough')) + '</p>' + (appHoldings().length ? '<button type="button" class="addbtn" data-apopen>' + esc(t('ap.btn')) + '</button>' : ''); }
       if (s === 'where'){
         q = t('pl.q'); h = t(A.saved > 0 ? 'q.where.s' : 'q.where.s0');
         b = A.place === 'split' ? '<div id="spBox"></div><button type="button" class="linkbtn" data-ch="one">' + esc(t('sp.one')) + '</button>' : placeList(A.place) + '<button type="button" class="prow" data-ch="split"><span class="pi" aria-hidden="true">🧺</span><span class="pt"><b>' + esc(t('pl.many')) + '</b><small>' + esc(t('pl.many.d')) + '</small></span><i>›</i></button>' + '<button type="button" class="prow' + (A.place === 'own' ? ' on' : '') + '" data-ch="own"><span class="pi" aria-hidden="true">✎</span><span class="pt"><b>' + esc(t('pl.own')) + '</b><small>' + esc(t('pl.own.d')) + '</small></span></button>' + (A.place === 'own' ? '<label class="mini"><span>' + esc(t('sp.g')) + ' (%)</span><input class="bignum sm2" id="qOwn" inputmode="decimal" autocomplete="off" value="' + (A.own || '') + '"></label>' : '') + '<button type="button" class="prow' + (A.place === 'unsure' ? ' on' : '') + '" data-ch="unsure"><span class="pi" aria-hidden="true">🤔</span><span class="pt"><b>' + esc(t('pl.unsure')) + '</b><small>' + esc(t('pl.unsure.d')) + '</small></span></button><p class="sm">' + esc(t('pl.note')) + '</p>';
@@ -2912,7 +3013,9 @@
   /* ---------- language ---------- */
   const LANGS = [['th', 'ไทย'], ['en', 'English']], BACK = 'paying-in-back-v1';
   // the button always names the other language, in that language
+  // Money Tracking is English only, so there's no language to pick there
   function langBtn(){
+    if (IN_APP) return '';
     const th = LANG === 'th';
     return '<button type="button" class="langbtn" data-lang="' + (th ? 'en' : 'th') + '" lang="' + (th ? 'en' : 'th') + '" aria-label="' + (th ? 'Change to English' : 'เปลี่ยนเป็นภาษาไทย') + '">' + (th ? 'EN' : 'ไทย') + '</button>';
   }
@@ -2998,7 +3101,8 @@
     on('showGood', () => { showGood = !showGood; sortChecks(); });
     on('exStart', () => { blankPlan(); render(); openSetup(); });
     $('langSeg').innerHTML = LANGS.map(([k, n]) => '<button type="button" data-lang="' + k + '" lang="' + k + '" aria-pressed="' + (k === LANG) + '">' + n + '</button>').join('');
-    if (IN_APP) $('skinRow').hidden = true; else drawSkins($('skinSeg'));
+    // the app decides the theme, light or dark, and the language
+    if (IN_APP) ['skinRow', 'langRow', 'lookRow'].forEach(id => { $(id).hidden = true; }); else drawSkins($('skinSeg'));
     // the savings graph: press, drag or point to see an age
     const grMove = e => { const el = e.target.closest && e.target.closest('#grPlot'); if (!el || !grNow || (e.type === 'pointermove' && e.pointerType !== 'mouse' && !e.buttons)) return; const b = el.getBoundingClientRect(); graphAt(grNow.p.age + ((e.clientX - b.left) / b.width * 100 - 2) / 94 * Math.max(1, 100 - grNow.p.age)); };
     document.addEventListener('pointerdown', grMove); document.addEventListener('pointermove', grMove);
@@ -3019,14 +3123,19 @@
       else if (el.id === 'edNum'){ const v = parseFloat(el.value.replace(/[^0-9.]/g, '')); if (isFinite(v) && (ed.k !== 'retire' || (v > state.p.age && v < GOAL))) tryIt({[ed.k]: ed.k === 'retire' ? Math.round(v) : v}); }
       else if (el.id === 'qIn') qYear();
       else if (el.dataset.sp !== undefined && el.tagName === 'INPUT') spEdit(e);
+      else if (el.dataset.ap !== undefined && el.dataset.k === 'm') apEdit(e);
       // typing a percentage makes it your own rate
       else if (['growth', 'growth2', 'vol1', 'vol2'].includes(el.id)){ if (el.id === 'growth' || el.id === 'vol1'){ if ($('place').value){ $('place').value = ''; $('placeMix').value = ''; render(); } } else if ($('place2').value){ $('place2').value = ''; render(); } }
     });
-    document.addEventListener('change', e => { if (e.target.dataset.sp !== undefined && e.target.tagName === 'SELECT') spEdit(e); });
+    document.addEventListener('change', e => { const el = e.target;
+      if (el.dataset.sp !== undefined && el.tagName === 'SELECT') spEdit(e);
+      else if (el.dataset.ap !== undefined && el.dataset.k !== 'm') apEdit(e);
+      else if (el.id === 'apKeep'){ ap.keep = el.checked; apTotal(); } });
     document.addEventListener('click', e => {
       const b = e.target.closest('button'); if (!b) return;
       const d = b.dataset;
       if (d.go) return showTab(d.go);
+      if (d.apopen !== undefined) return openApp();
       if (d.ed) return d.ed === 'split' ? openSplit() : openEditor(d.ed);
       if (d.pane) return goPane(d.pane);
       if (d.fold) return goFold(d.fold);
@@ -3061,7 +3170,7 @@
         return saveStep();
       }
       if (b.closest('.chips')){ const s = $(b.closest('.chips').dataset.for); s.value = b.getAttribute('aria-pressed') === 'true' ? '' : d.v; if ($('qErr')) $('qErr').textContent = ''; return render(); }
-      const byId = {carryOn: openSets, jBtn: openJourneys, cmPick: pickCompare, stSave: saveStart, spAdd: () => { sp.push({p: 'gold', a: 0, m: 0}); drawSplit(); }, spSave: saveSplit, doneX: () => { $('done').hidden = true; }, undoBtn: () => { $('done').hidden = true; if (undo) undo(); },
+      const byId = {carryOn: openSets, jBtn: openJourneys, cmPick: pickCompare, stSave: saveStart, spAdd: () => { sp.push({p: 'gold', a: 0, m: 0}); drawSplit(); }, spSave: saveSplit, apGo, doneX: () => { $('done').hidden = true; }, undoBtn: () => { $('done').hidden = true; if (undo) undo(); },
         qNext: stepNext, qBack: () => { ui.step = Math.max(0, ui.step - 1); if (STEPS[ui.step] === 'add' && (ui.a.place === 'split' || ui.a.stopped)) ui.step--; saveStep(); }, qEx: example, qSaved: () => { closeSetup(); const j = loadJ().list; if (j.length) goJourney(j[0].id); openJourneys(); },
         setX: endSets, setB: setBack, setGo: nextSet, rvQ: () => endReveal('q'), rvP: () => endReveal('plan'), jNew: () => { keepJourney(); blankPlan(); closeSheet(); render(); openSetup(); }, jCopy: () => { keepJourney(); const j = loadJ(), x = j.list.find(y => y.id === j.cur); if (!x) return; const c = Object.assign({}, x, {id: 'j' + Date.now().toString(36), name: t('jr.copyOf', {n: x.name}).slice(0, 40), at: Date.now()}); j.list.push(c); saveJ(j); openJourneys2(); },
         sheetNo: goBack, rsYes: () => { const j = loadJ(); j.list = j.list.filter(x => x.id !== j.cur); saveJ(j); blankPlan(); closeSheet(); render(); openSetup(); }};
@@ -3081,6 +3190,8 @@
   // what to show when the page opens: the plan, or the first questions
   function start(){
     measure();
+    // the app's tour: example numbers on screen, nothing of the person's own is read or saved
+    if (HOST && HOST.demo){ example(); writeRaw(Object.assign(readRaw(), HOST.demo)); $('exStart').hidden = true; return render(); }
     if (comeBack()) return;
     applyTab();
     if (ui.done && ui.flow){ setNo = ui.set; return drawSet(); }
@@ -3092,6 +3203,8 @@
   buildExtras();
   DEFAULTS = defaults();
   loadAll();
+  // the app's tour: nothing is saved from the very first moment
+  if (HOST && HOST.demo) ui.example = true;
   applyStatic();
   const applyLook = () => {
     document.documentElement.dataset.look = ui.look;
