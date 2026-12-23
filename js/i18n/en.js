@@ -165,7 +165,7 @@ MMA.i18n.en = {
   'rt.wd': 'Taken from savings a month', 'rt.tax': 'Of which tax', 'rt.share': 'Share of savings taken out a year', 'rt.what': 'What happens',
   'rt.note': 'Figures are for your first month after you stop work. The stop column uses the age on the “Stop adding money” slider in “When can I stop adding money?”.', 
   
-  'f.vol1': 'Ups and downs a year until I stop work', 'f.vol1.h': 'Most years land within this much above or below your growth rate', 'f.vol2': 'Ups and downs a year after I stop work',
+  'f.vol1': 'Ups and downs a year until I stop work', 'f.vol1.h': 'How bumpy it is. Shares are about 17, gold 20, Bitcoin 70', 'f.vol2': 'Ups and downs a year after I stop work',
   'run.poor': 'Bad years', 'run.typ': 'Average years', 'run.good': 'Good years', 'key.band': 'Where 8 in 10 possible futures land', steady: 'Steady growth',
   'bs.h': 'A bad first year after you stop work', 'f.fall': 'Fall in the first year after I stop work',
   'ages.intro': 'The same numbers with a different age to stop work. Stopping later gives your savings longer to grow and fewer years to pay for.',
@@ -458,7 +458,7 @@ MMA.i18n.en = {
   'how.y': 'spend {y} a month later',
   'lv.howT': 'To get here: {ways}.',
   'lv.howOr': ', or ',
-  'lv.howNone': 'One change isn’t enough. You’d need a mix of adding more, stopping work later and spending less.',
+  'lv.howNone': 'One change isn’t enough. You’d need a mix: earn and save more, stop work later, spend less.',
   'lv.howNote': 'Each way works by itself, with everything else as it is now.',
   'lv.sep': ', ',
   'lv.more': ' and {n} more',
@@ -522,7 +522,7 @@ MMA.i18n.en = {
   'rk.general': 'The General',
   'rk.general.d': 'The army is strong and ready for any battle. Only a few gaps in the armour are left to mend.',
   'quest.hOne': 'Sort this out: {item}',
-  'm.p12': 'Money life today has seven steps, and each check that needs attention has a weight. Urgent: under a month of emergency cash, repayments over half your take-home pay, debt at 15% a year or more, or no health cover at all. Minor: saving under 10% of your pay, a plan that needs more than you can spare, a car with no insurance, a car loan for a car you don’t really need, or no will when someone relies on you. Everything else that needs attention is important. In crisis: spending and repayments are more than you take home. At risk: at least one urgent problem. Struggling: two or more important ones. Stretched: one important one. Nearly there: only minor ones. Steady: nothing needs attention, but more checks are Okay than Healthy. Thriving: at least as many Healthy as Okay. A home or car loan that’s too big counts once, together with your total repayments.',
+  'm.p12': 'Money life today has seven steps, and each check that needs attention has a weight. Urgent: under a month of emergency cash, repayments over half your take-home pay, debt at 15% a year or more, or no health cover at all. Minor: saving nothing for later, a plan that needs more than you can spare, a car with no insurance, a car loan for a car you don’t really need, or no will when someone relies on you. Everything else that needs attention is important. In crisis: spending and repayments are more than you take home. At risk: at least one urgent problem. Struggling: two or more important ones. Stretched: one important one. Nearly there: only minor ones. Steady: nothing needs attention, but more checks are Okay than Healthy. Thriving: at least as many Healthy as Okay. A home or car loan that’s too big counts once, together with your total repayments.',
 
   // stress test
 
@@ -847,7 +847,7 @@ MMA.i18n.en = {
   'sp.see': 'See what it does',
   'sp.one': 'It’s all in one place',
   'sp.how': '“Stop adding” is checked once a year, on your birthday. For units, type the total you want to own, counting what you have.',
-  'cm.s': 'This is the same plan with different guesses. Past growth may not repeat, and the highest chance isn’t always right for you.',
+  'cm.s': 'This is the same plan with different guesses. After you stop work, shares, gold and Bitcoin move to a calmer mix here, but money in the bank or bonds stays there. The highest chance isn’t always right for you.',
   'cm.c': '{c} to 100',
   'cm.t': 'Bad run: {a}. Good run: {b}.',
   'cm.past': 'past 100',
@@ -1064,7 +1064,7 @@ MMA.i18n.en = {
   'm.rate.wait': 'You save {p} of your take-home pay for later. Leave this until the month balances and the expensive debt is gone.', 'l.fit.wait': 'Leave this for now. Sort out the month and any expensive debt first.',
   'as.grow1': 'We assume it grows {a} a year.', 'ds.grow1': '{a} a year; prices {c}', 'wy.years': '{n} more years of pay, then it', 'bs2.debt': 'You also have debt at {r}. Paying it off saves you {r} a year for certain. Bitcoin might do better, or lose most of the money.',
   'quest.farS': 'You can’t save enough to reach {a} in the time left. This close to stopping, working a bit longer often does the most. Earning more, a pension or spending less later help too.',
-  'ft.month.r': 'If it’s the repayments, ask your lender or a free debt adviser about lower ones.', 'as.growC': 'We assume it grows {a} a year. After you stop work, we assume you’ve moved it to a calmer mix that grows {b} a year.',
+  'ft.month.r': 'If it’s the repayments, ask your lender or a free debt adviser about lower ones.', 'as.growC': 'We assume it grows {a} a year. After you stop work, we assume you’ve moved it to a calmer mix (about 60% world shares, 40% world bonds) that grows {b} a year.',
   'pl.gold.w': 'This is all in gold. Its price has gone many years without rising, so try not to have only this.', 'pl.bank.p': 'In Thailand, deposits are protected up to 1 million baht per person at each bank.',
   // the steps of Your future, by age
   'fut.a0.h': 'Getting started', 'fut.a0.now': 'On the way to {a}', 'fut.a70.h': 'Likely to last to 70', 'fut.a80.h': 'Likely to last to 80', 'fut.a90.h': 'Likely to last to 90', 'fut.a100.h': 'Likely to last to 100', 'fut.ever.h': 'Likely to never run out',
@@ -1075,4 +1075,10 @@ MMA.i18n.en = {
   'q.last': 'At what age might you no longer be able to work?', 'q.last.s': 'You can keep working for as long as you like. This only tests what happens if your health or your job stops you. A guess is fine.', 'q.last.back': 'I’d rather pick an age to stop',
   'f.last': 'Age I may not be able to work any more', 'f.last.h': 'The plan is tested from this age', 'never.b': 'Add that age', 'adv.needLast': 'Add the age you may not be able to work any more, in My details.',
   'keeps.note': 'If you keep earning past that age, your money will last longer than this shows.', 'wk.soK': 'So far your money covers {y} if you can’t work after {r}. You’d need more for the years after that.', 'wy.workK': 'Plan to work until {a}, not {b}', 'how.aK': 'work until {a}', 'n.keeps': 'I may stop at', 'ed.retireK': 'What if I can’t work after this age?', 'ds.youK': 'age {a}, may stop at {r}',
+  'q.other.up': 'Does it go up when prices rise?', 'q.other.up.s': 'It makes a big difference. Many pensions stay the same amount, so pick No if you’re not sure.',
+  'm.exp.ask': 'Add the highest interest rate on your debts, so we can say whether to clear them first.', 'm.rate.done': 'You’re already likely to last to 100, so you don’t need to save a set share of your pay.',
+  'wk.penL': 'From {a}, {x} of the {y} a month you need comes in, but nothing before that.', 'fl.gap': 'Your month is {x} short now. This assumes you can pay for each month until {r} without using these savings.', 'as.fee': 'Fees aren’t counted yet, so add yours in My details if you pay any.',
+  'w3.top': 'Your chance is already {c}. There’s nothing here you need to change.', 'w3.retire.v1': 'At {a}: 1 more year.', 'ed.later1': '1 more year of work.', 'ed.sooner1': '1 fewer year of work.', 'dec.first': 'Sort this out first: {f}. Come back to this question after that.', 'bs2.fail': 'It runs out before 100 in {c} of the futures.',
+  'bs2.lessC': 'Most of the others get there more often.',
+  'qe.up': 'Say whether it goes up when prices rise.',
 };

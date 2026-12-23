@@ -6,12 +6,15 @@
 A static, no-build web app: plain HTML, CSS and JavaScript. Read `README.md` first.
 
 ## Commands
-- `npm run check`: every text key the page uses exists. `npm test`: that, the maths against slow month-by-month sums, and sixteen walks through the page.
+- `npm run check`: every text key the page uses exists. `npm test`: that, the maths against slow month-by-month sums, and eighteen walks through the page.
 
 ## The owner’s decisions
 - **All 30 levels, adventurers, quests, themes and their names stay.** Layout may change; features may not disappear.
-- **Goal is 100**, with checks at 70, 80, 90, 100 and never. No live-to setting. A check passes at 75%. The ages before 100 are steps that count, because most people don’t live to 100: never call a plan “not on track” for missing 100. `futState()` gives the step; the adventurer’s four rungs are before 70, 70, 80 and 100 (`rlOf()`), without ages before someone stops work.
+- **Goal is 100**, with checks at 70, 80, 90, 100 and never. No live-to setting. A check passes at 75%. The ages before 100 are steps that count, because most people don’t live to 100: never call a plan “not on track” for missing 100. `futState()` gives the step; the adventurer’s four rungs are before 70, 70, 80 and 100 (`rlOf()`), the same for everyone. Doing better (working longer, saving, earning, holding more cash) must not lower a level; a walk checks it.
 - **People who don’t plan to stop** give the age they may not be able to work (`lastWork`); the plan is tested from there and they get a normal level. Level 0 is only for them having nothing saved and adding nothing.
+- **Already stopped:** the money grows like the place it’s in now (`here`), and nobody is told to work, save more or stop later.
+- **Saved plans:** `gv` marks which growth guesses a plan was saved with. Raise `GUESSES` when the guesses change; plans are updated once and typed numbers are never touched after that.
+- **A partner whose money grows differently** is a second lot of money in the test; use `vary()` and `amountFor()` for any change, never the old blended rate.
 - **Speed:** a plan with stop rules is the slowest case. Get amounts from `required()` (every chance at once), never by searching with `run()`, and recalculate only after a pause in typing.
 - **10,000 futures, one decimal, never 100%** (99.9% at most). If a real phone lags, drop `PATHS` in `js/sim.js` to 1,000.
 - **It must be obvious where to type.** Numbers sit in boxes at the top of My plan. First visit: theme, then eight questions, and no result before them unless it’s the labelled example.

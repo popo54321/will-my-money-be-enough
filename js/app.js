@@ -117,11 +117,17 @@
   function readRaw(){
     const o = {};
     document.querySelectorAll('[data-save]').forEach(el => { o[el.id] = el.type === 'checkbox' ? el.checked : el.value; });
+    o.gv = GUESSES;
     return o;
   }
-  // Saved plans keep the place, so give them today's growth guess for it. A rate someone typed clears the place, so it's never touched.
+  // Plans saved before the growth guesses last changed move to today's, once. gv marks a plan saved since then: nothing in it is touched,
+  // because from there on a number can be one the person typed.
+  const GUESSES = 2;
   function freshGuesses(raw){
-    if (!raw) return raw;
+    if (!raw || +raw.gv >= GUESSES) return raw;
+    raw = Object.assign({}, raw);
+    // the default inflation moved from 3.5% to 3% (about the world average)
+    if (String(raw.infl).trim() === '3.5') raw.infl = '3';
     const x = PLACES.by(raw.place), y = PLACES.by(raw.place2), o = Object.assign({}, raw), was = h => h.o2 === undefined ? h.g2 : h.o2;
     if (x) o.growth = String(x.g);
     if (y) o.growth2 = String(y.g);
@@ -155,8 +161,6 @@
   function loadAll(){
     let saved = {};
     try { saved = JSON.parse(localStorage.getItem(STORE) || '{}') || {}; } catch(e){ saved = {}; }
-    // the default inflation moved from 3.5% to 3% (about the world average); move saves still on the old default
-    if (saved.raw && String(saved.raw.infl).trim() === '3.5') saved.raw.infl = '3';
     // numbers typed in an earlier version count as theirs, so they skip the first questions
     const typed = saved.raw && ['start', 'monthly', 'age', 'retire', 'spend', 'pay', 'sSpend', 'sCash', 'sJob', 'nInc'].some(k => {
       const v = String(saved.raw[k] === undefined ? '' : saved.raw[k]).trim(), d = String(DEFAULTS[k] === undefined ? '' : DEFAULTS[k]).trim();
@@ -182,9 +186,15 @@
   function saveAll(){ if (ui.example) return; try { localStorage.setItem(STORE, JSON.stringify({raw: readRaw(), ui})); } catch(e){} }
 
   /* ---------- parsing ---------- */
+  // boxes that hold a percentage, where 7,5 means 7.5
+  const PERCENT = /^(infl|growth2?|pGrowth2?|vol[12]|pVol[12]|raise|fees|tax|yield|fall|sRate)$/;
+  const laterIsGuess = raw => { const x = PLACES.by(raw.place); if (x) return +raw.growth2 === x.g2; const ps = raw.place === 'split' && splitOf(raw.placeMix); return !!ps && Math.abs(laterOf(ps) - raw.growth2) < 0.051; };
+  // the growth after you stop work that a split starts with: its places' calmer mixes, weighted by how much is in each
+  const laterOf = ps => { const w = h => ((+h.a || 0) + (+h.m || 0) * 120) || 1, W = ps.reduce((s, h) => s + w(h), 0); return Math.round(ps.reduce((s, h) => s + w(h) * rateOf(h).g2, 0) / W * 10) / 10; };
   function parse(raw){
     const g = (k, fb) => {
-      const s = String(raw[k] === undefined || raw[k] === null ? '' : raw[k]).replace(/[^0-9.\-]/g, '');
+      const typed = String(raw[k] === undefined || raw[k] === null ? '' : raw[k]).trim();
+      const s = (PERCENT.test(k) ? typed.replace(/^(-?\d{1,2}),(\d{1,2})$/, '$1.$2') : typed).replace(/[^0-9.\-]/g, '');
       if (s === '' || s === '-' || s === '.') return fb;
       const v = parseFloat(s); return isFinite(v) ? v : fb;
     };
@@ -202,7 +212,7 @@
     const two = !!raw.two;
     const pAge = two ? Math.round(clamp(g('pAge', age), 0, 100)) : age;
     let pRetire = two ? Math.round(clamp(g('pRetire', pAge + years), 0, 110)) : retire;
-    const badPartner = two && pRetire < pAge;
+    const pAuto = two && !has('pRetire'), badPartner = two && pRetire < pAge;
     if (pRetire < pAge) pRetire = pAge;
     const steps = [];
     for (let i = 1; i <= 2; i++) if (has('st' + i + 'Age') && has('st' + i + 'Amt')) steps.push({age: g('st' + i + 'Age', 0), amt: Math.max(0, g('st' + i + 'Amt', 0))});
@@ -211,9 +221,11 @@
     for (let i = 1; i <= MAX_ROWS; i++){
       const amt = Math.max(0, g('in' + i + 'Amt', 0));
       if (amt <= 0) continue;
-      const who = two && raw['in' + i + 'Who'] === 'partner' ? 'partner' : 'you';
+      // a partner's pension goes when the partner is unticked
+      if (!two && raw['in' + i + 'Who'] === 'partner') continue;
+      const who = raw['in' + i + 'Who'] === 'partner' ? 'partner' : 'you';
       incomes.push({name: String(raw['in' + i + 'Name'] || '').trim(), amt, who, fixed: raw['in' + i + 'Ix'] !== 'real',
-        from: g('in' + i + 'From', who === 'partner' ? pRetire : retire), to: has('in' + i + 'To') ? g('in' + i + 'To', 200) : null});
+        from: g('in' + i + 'From', who === 'partner' ? pRetire : retire), auto: !has('in' + i + 'From'), to: has('in' + i + 'To') ? g('in' + i + 'To', 200) : null});
     }
     const oneoffs = [];
     for (let i = 1; i <= MAX_ROWS; i++){
@@ -222,17 +234,19 @@
       oneoffs.push({amt: raw['on' + i + 'Dir'] === 'in' ? amt : -amt, age: g('on' + i + 'Age', 0), name: String(raw['on' + i + 'Name'] || '').trim()});
     }
     return settle(blendGrowth({
-      start: Math.max(0, g('start', 0)), X: Math.max(0, g('monthly', 0)), raise: clamp(g('raise', 0), -10, 20) / 100,
+      start: Math.max(0, g('start', 0)), X: stopped ? 0 : Math.max(0, g('monthly', 0)), raise: clamp(g('raise', 0), -10, 20) / 100,
       infl: clamp(g('infl', 0), 0, 25) / 100, growth: clamp(g('growth', 0), -20, 40) / 100, growthR: clamp(g('growth2', 0), -20, 40) / 100,
       age, years, retire, badRetire, noRetire, keeps, stopped, spend: Math.max(0, g('spend', 0)),
       fees: clamp(g('fees', 0), 0, 10) / 100, tax: clamp(g('tax', 0), 0, 90) / 100, legacy: Math.max(0, g('legacy', 0)),
       steps, incomes, oneoffs,
-      two, pAge, pRetire, badPartner, pStart: two ? Math.max(0, g('pStart', 0)) : 0, pX: two ? Math.max(0, g('pMonthly', 0)) : 0,
+      two, pAge, pRetire, pAuto, badPartner, pStart: two ? Math.max(0, g('pStart', 0)) : 0, pX: two ? Math.max(0, g('pMonthly', 0)) : 0,
       // the partner's own growth rates count only once “Same growth as yours” is unticked
       pGrowth: two && !raw.pSame && has('pGrowth') ? clamp(g('pGrowth', 0), -20, 40) / 100 : null, pGrowthR: two && !raw.pSame && has('pGrowth2') ? clamp(g('pGrowth2', 0), -20, 40) / 100 : null,
-      pVol1: two && !raw.pSame && has('pVol1') ? clamp(g('pVol1', 15), 0, 60) / 100 : null, pVol2: two && !raw.pSame && has('pVol2') ? clamp(g('pVol2', 10), 0, 60) / 100 : null,
-      yld: clamp(g('yield', 0), 0, 30) / 100, vol1: clamp(g('vol1', 15), 0, 60) / 100, vol2: clamp(g('vol2', 10), 0, 60) / 100,
-      fall: clamp(g('fall', 30), 0, 95) / 100, pay: Math.max(0, g('pay', 0)), parts: raw.place === 'split' ? splitOf(raw.placeMix) : null
+      pVol1: two && !raw.pSame && has('pVol1') ? clamp(g('pVol1', 15), 0, 100) / 100 : null, pVol2: two && !raw.pSame && has('pVol2') ? clamp(g('pVol2', 10), 0, 100) / 100 : null,
+      yld: clamp(g('yield', 0), 0, 30) / 100, vol1: clamp(g('vol1', 15), 0, 100) / 100, vol2: clamp(g('vol2', 10), 0, 100) / 100,
+      fall: clamp(g('fall', 30), 0, 95) / 100, pay: Math.max(0, g('pay', 0)), parts: raw.place === 'split' ? splitOf(raw.placeMix) : null,
+      // already stopped: the money is where it is now, so it grows like that place unless a later mix was picked or typed
+      here: stopped && !raw.place2 && laterIsGuess(raw)
     }));
   }
   // Two people can invest differently. The model keeps one pot, so it uses one combined growth rate:
@@ -280,7 +294,12 @@
   // The totals always come from “saved” and “added a month”; the split says how they're shared out.
   function settle(p){
     p.hold = null; p.adding = null;
-    if (!p.parts) return p;
+    if (!p.parts){
+      if (p.here){ p.growthR = p.growth; p.vol2 = p.vol1; }
+      if (p.blend && p.years > 0) p.hold = [{id: 'you', g: p.ownGrowth, v: p.ownVol1, a: p.start, s: 1, pm: 0, rule: null, to: -1},
+        {id: 'partner', g: p.pGrowth === null ? p.ownGrowth : p.pGrowth, v: p.pVol1 === null ? p.ownVol1 : p.pVol1, a: p.pStart, s: 0, pm: p.pX, rule: null, to: -1}];
+      return p;
+    }
     const ps = p.parts, A = ps.reduce((s, h) => s + (+h.a || 0), 0), M = ps.reduce((s, h) => s + (+h.m || 0), 0), n = ps.length;
     const wA = h => A > 0 ? (+h.a || 0) / A : (M > 0 ? (+h.m || 0) / M : 1 / n), wM = h => M > 0 ? (+h.m || 0) / M : wA(h);
     const hold = ps.map(h => { const r = rateOf(h), rl = h.rule;
@@ -296,24 +315,30 @@
     const mr = g => Math.pow((1 + g) * (1 - p.fees) / (1 + p.infl), 1 / 12) - 1, N = p.years, H2 = p.two ? Math.max(0, p.pRetire - p.pAge) : 0;
     const u = m => Math.pow(1 + p.raise, Math.floor(m / 12)) / Math.pow(1 + p.infl, (m + 1) / 12);
     const pot = hold.map(h => h.a), price = hold.map(h => h.rule ? h.rule.price : 0), off = hold.map(() => false), on = [];
+    const lump = new Float64Array(N * 12); p.oneoffs.forEach(o => { const m = Math.round((o.age - p.age) * 12); if (m >= 0 && m < N * 12) lump[m] += o.amt; });
+    let going = hold.map(h => h.s); const onP = [];
+    const take = m => { const v = lump[m]; if (!v) return; const A = going.reduce((s, x) => s + x, 0), to = A > 1e-9 ? going.map(x => x / A) : hold.map(h => h.s); const T = pot.reduce((s, x) => s + x, 0); hold.forEach((h, j) => { pot[j] = v > 0 ? pot[j] + v * to[j] : (T > 0 ? pot[j] * Math.max(0, 1 + v / T) : 0); }); };
     for (let y = 0; y < N; y++){
+      take(12 * y);
       hold.forEach((h, j) => { const r = h.rule; if (r && !off[j] && (r.k === 'age' ? y >= r.v : r.k === 'amt' ? pot[j] >= r.v : pot[j] >= r.v * price[j])) off[j] = true; });
-      const add = hold.map(() => 0);
-      hold.forEach((h, j) => { let t = j, k = 0; while (t >= 0 && off[t] && k++ < hold.length) t = hold[t].to; if (t >= 0 && !off[t]) add[t] += h.s; });
+      const add = hold.map(() => 0), addP = hold.map(() => 0);
+      hold.forEach((h, j) => { let t = j, k = 0; while (t >= 0 && off[t] && k++ < hold.length) t = hold[t].to; if (t >= 0 && !off[t]){ add[t] += h.s; addP[t] += h.pm; } });
+      going = add; onP.push(addP.reduce((s, v) => s + v, 0));
       on.push(add.reduce((s, v) => s + v, 0));
-      hold.forEach((h, j) => { const r = mr(h.g); price[j] *= Math.pow((1 + h.g) / (1 + p.infl), 1);
-        for (let m = 12 * y; m < 12 * y + 12; m++) pot[j] += pot[j] * r + p.X * add[j] * u(m) + (y < H2 ? h.pm * u(m) : 0); });
+      const rs = hold.map(h => mr(h.g)); hold.forEach((h, j) => { price[j] *= (1 + h.g) / (1 + p.infl); });
+      for (let m = 12 * y; m < 12 * y + 12; m++){ if (m % 12) take(m); hold.forEach((h, j) => { pot[j] += pot[j] * rs[j] + p.X * add[j] * u(m) + (y < H2 ? addP[j] * u(m) : 0); }); }
     }
     const end = pot.reduce((s, v) => s + v, 0), start = hold.reduce((s, h) => s + h.a, 0);
-    const fv = r => { let P = start; for (let m = 0; m < N * 12; m++){ const y = Math.floor(m / 12); P += P * r + p.X * on[y] * u(m) + (p.two && y < H2 ? p.pX * u(m) : 0); } return P; };
+    const fv = r => { let P = start; for (let m = 0; m < N * 12; m++){ const y = Math.floor(m / 12); P = Math.max(0, P + lump[m]); P += P * r + p.X * on[y] * u(m) + (p.two && y < H2 ? onP[y] * u(m) : 0); } return P; };
     const w = hold.map((h, j) => end > 0 ? pot[j] / end : 1 / hold.length);
-    if (end > 0){
+    if (end > 0 && N > 0){
       let lo = -0.05, hi = 0.05;
       for (let k = 0; k < 50; k++){ const mid = (lo + hi) / 2; if (fv(mid) < end) lo = mid; else hi = mid; }
       p.growth = Math.pow(1 + (lo + hi) / 2, 12) * (1 + p.infl) / (1 - p.fees) - 1;
     } else p.growth = hold.reduce((s, h, j) => s + w[j] * h.g, 0);
     const mixed = (f) => { let q = 0; hold.forEach((a, i) => hold.forEach((b, j) => { q += w[i] * w[j] * (i === j ? 1 : PLACES.link(a.id, b.id)) * a[f] * b[f]; })); return Math.sqrt(q); };
     p.vol1 = mixed('v');
+    if (p.here){ p.growthR = p.growth; p.vol2 = p.vol1; }
     // how much of the money each place is by the time you stop work
     p.shares = hold.map((h, j) => ({id: h.id, w: w[j], now: start > 0 ? h.a / start : 0}));
     // after you stop work the page uses one calmer mix, unless a growth rate was typed in
@@ -326,7 +351,14 @@
     const n = Object.assign({}, p, o);
     if (o.retire !== undefined) { n.years = Math.max(1, n.retire - n.age); n.stopped = false; }
     if (o.spend !== undefined && p.spend > 0 && o.steps === undefined) n.steps = p.steps;
-    if (p.parts && (o.X !== undefined || o.retire !== undefined || o.start !== undefined)) settle(n);
+    if (o.retire !== undefined){
+      // ages left blank follow the age you stop
+      if (p.pAuto) n.pRetire = Math.max(n.pAge, n.pAge + n.years);
+      n.incomes = p.incomes.map(x => x.auto ? Object.assign({}, x, {from: x.who === 'partner' ? n.pRetire : n.retire}) : x);
+      if (p.here){ n.here = false; }
+    }
+    if (p.blend && !n.here){ n.growth = p.ownGrowth; n.growthR = p.ownGrowthR; n.vol1 = p.ownVol1; n.vol2 = p.ownVol2; blendGrowth(n); }
+    if ((p.parts || p.blend) && (o.X !== undefined || o.retire !== undefined || o.start !== undefined)) settle(n);
     return n;
   }
   function extrasCount(p){
@@ -391,7 +423,8 @@
       p.incomes.forEach(ic => {
         const oa = ic.who === 'partner' ? p.pAge + m / 12 : a;
         if (oa >= ic.from && (ic.to === null || oa < ic.to)){
-          const sm = ((ic.who === 'partner' ? ic.from - p.pAge : ic.from - p.age)) * 12;
+          // a pension already being paid is typed as it is today, so it only shrinks from now on
+          const sm = Math.max(0, (ic.who === 'partner' ? ic.from - p.pAge : ic.from - p.age) * 12);
           x += ic.fixed ? ic.amt / Math.pow(1 + p.infl, Math.max(0, m - sm) / 12) : ic.amt;
         }
       });
@@ -471,7 +504,12 @@
     for (let k = 0; k < 40 && hi - lo > 0.5; k++){ const mid = (lo + hi) / 2; if (test(mid)) hi = mid; else lo = mid; }
     return Math.ceil(hi);
   }
-  const payToLast = (q, nL) => searchX(X => ok(q, run(q, {X}), nL));
+  const payToLast = (q, nL) => {
+    let x = searchX(X => ok(q, run(q, {X}), nL));
+    // money in several places: more in one of them changes the combined growth, so work it out again with that amount
+    if (q.p.parts || q.p.blend) for (let k = 0, was = q.X; k < 8 && x !== null && Math.abs(x - was) > 1; k++){ was = x; const n = makeModel(vary(q.p, {X: x}), q.forever); x = searchX(X => ok(n, run(n, {X}), nL)); }
+    return x;
+  };
   function lastsTxt(res, q){
     const p = q.p;
     if (res.out !== null) return t('lasts.age', {a: ageAt(res.out, p)});
@@ -540,6 +578,13 @@
     return {target: LV[i - 1], age: w.a, spend: w.y};
   }
 
+  // The amount a month for a chance of lasting to an age. With a partner whose money grows differently, the growth after you stop work
+  // depends on how much each of you has, so settle it in a few rounds.
+  function amountFor(p, c, to){
+    let x = (state && p === state.p && S0 ? S0 : market(p)).amount(c, to);
+    if (p.blend) for (let k = 0, was = p.X; k < 5 && x !== null && Math.abs(x - was) > 5 + was * 0.003; k++){ was = x; x = market(vary(p, {X: x})).amount(c, to); }
+    return x;
+  }
   /* ---------- what it takes to reach any Your future level ---------- */
   // The ages your money has to reach after you stop work. Lasting to 100 and never running out is the goal; the ages before it are steps.
   const AGES = [70, 80, 90, 100], stepsOf = p => AGES.filter(a => a > Math.max(p.retire, p.age));
@@ -551,10 +596,17 @@
     return god ? 'dyn' : (st.n.never / window.MMA.sim.PATHS >= PASS ? 'ever' : 'a100');
   }
   const nextAge = p => st0 ? stepsOf(p).find(a => st0.n[a] / window.MMA.sim.PATHS < PASS) || null : null;
-  // the four steps of the adventurer's ladder, as ages: the first step, the second, and 100
-  const ageOfRl = (p, r) => { const A = stepsOf(p); return r === 4 ? 100 : (A[r - 2] || 100); };
-  const rlOf = (p, state) => state === 'dyn' || state === 'ever' || state === 'a100' ? 4 : (state === 'a0' ? 1 : (ageOfState(state) >= ageOfRl(p, 3) ? 3 : 2));
-  const rlName = (p, r) => r === 1 ? t('lr.1', {a: ageOfRl(p, 2)}) : t('lr.to', {a: ageOfRl(p, r)});
+  // the adventurer's ladder has four rungs, at the same ages for everyone: before 70, 70, 80 (and 90), 100
+  const rungOf = a => a >= 100 ? 4 : a >= 80 ? 3 : 2, RUNG_AGE = [0, 0, 70, 80, 100];
+  // someone still working at 70 or 80, or already past it, keeps that rung if the money then likely lasts five more years
+  function rlOf(p, state, st){
+    if (state === 'dyn' || state === 'ever' || state === 'a100') return 4;
+    const at = Math.max(p.retire, p.age), kept = at >= 70 && st.n.five / window.MMA.sim.PATHS >= PASS ? (at >= 80 ? 3 : 2) : 1;
+    return state === 'a0' ? kept : Math.max(kept, rungOf(ageOfState(state)));
+  }
+  // the age that takes this plan to rung r, or past it
+  const ageOfRl = (p, r) => stepsOf(p).find(a => rungOf(a) >= r) || 100;
+  const rlName = (p, r) => r === 1 ? t('lr.1', {a: 70}) : t('lr.to', {a: RUNG_AGE[r]});
   // is a changed plan likely to reach a step? few: a quicker look with some of the futures, for searching
   function reaches(pp, state, few){
     if (state === 'a0') return true;
@@ -568,7 +620,7 @@
   function waysTo(p, L, state){
     const byAge = state !== 'ever' && state !== 'dyn', reach = (pp, few) => reaches(pp, state, few);
     let x = null;
-    if (byAge) x = market(p).amount(PASS, ageOfState(state));
+    if (byAge) x = amountFor(p, PASS, ageOfState(state));
     else {
       const at = X => reach(vary(p, {X}));
       let lo = Math.max(p.X, market(p).amount(PASS) || 0), hi = Math.max(1000, lo * 1.3);
@@ -578,13 +630,13 @@
     if (x !== null && x <= p.X) x = null;
     let a = null;
     const maxRa = Math.min(p.retire + 15, (byAge ? ageOfState(state) : L) - 1), atAge = ra => reach(vary(p, {retire: ra}));
-    if (maxRa > p.retire && atAge(maxRa)){
+    if (!p.stopped && maxRa > p.retire && atAge(maxRa)){
       let lo = p.retire, hi = maxRa;
       while (hi - lo > 1){ const mid = (lo + hi) >> 1; if (atAge(mid)) hi = mid; else lo = mid; }
       a = hi;
     }
     let y = null;
-    const scaled = f => vary(p, {spend: p.spend * f, steps: p.steps.map(st => ({age: st.age, amt: st.amt * f}))});
+    const scaled = f => vary(p, {spend: p.spend * f});
     if (p.spend > 0 && reach(scaled(0.5))){
       let lo = 0.5, hi = 1;
       for (let k = 0; k < 8; k++){ const mid = (lo + hi) / 2; if (reach(scaled(mid), true)) lo = mid; else hi = mid; }
@@ -596,11 +648,12 @@
   }
   // Worked out one level at a time, only while the Your future list is open; a newer render cancels an older run.
   let how = null;
+  const cantPay = (pp, x) => (pp.pay > 0 && x > pp.pay) || pp.stopped || !!(sum0 && sum0.left !== null && x - pp.X > Math.max(0, sum0.left));
   function howText(st){
     const r = how.done[st], pp = how.p;
     if (!r) return t('busy');
     const ways = [];
-    if (r.x !== null && !(pp.pay > 0 && r.x > pp.pay) && !pp.stopped) ways.push(t('how.x', {x: money(r.x)}));
+    if (r.x !== null && !cantPay(pp, r.x)) ways.push(t('how.x', {x: money(r.x)}));
     if (r.a !== null) ways.push(t(pp.keeps ? 'how.aK' : 'how.a', {a: r.a}));
     if (r.y !== null) ways.push(t('how.y', {y: money(r.y)}));
     return ways.length ? t('lv.howT', {ways: ways.join(t('lv.howOr'))}) : t('lv.howNone');
@@ -839,6 +892,7 @@
     const goal = t('fx.goal', {L, leave: leaveTxt(p, end)});
     const fill = (k, X, qq) => {
       if (X === null){ $('o' + k + 'a').textContent = t('notPossible'); $('o' + k + 'b').textContent = '–'; $('o' + k + 'c').textContent = '–'; return; }
+      if (k === 1 && (p.parts || p.blend)) qq = makeModel(vary(p, {X}), false);
       const res = run(qq, {X});
       $('o' + k + 'a').textContent = money(X); $('o' + k + 'b').textContent = mon(p, res.pot[H], H); $('o' + k + 'c').textContent = lastsTxt(res, qq);
     };
@@ -857,13 +911,12 @@
       t('fx.payInstead', {goal, req: money(req), more: money(req - p.X), r: p.retire}), overPay(p, req)]);
     // the safety-margin options only help once the plan works; before that they just pile on bigger numbers
     $('o2w').hidden = $('o3w').hidden = !enough;
-    $('fxIntro').textContent = txt;
+    $('fxIntro').textContent = join([txt, req !== null && S0 ? t('fx.real', {x: money(req), c: pc(S0.chanceAt(req))}) : '']);
     $('fxFig').textContent = req === null ? '–' : money(req);
     $('fxCap').textContent = req === null ? '' : t(enough ? 'fx.capLeast' : 'fx.capNeed', {goal});
     btn.hidden = !(req !== null && req > 0 && req !== Math.round(p.X));
     btn.textContent = req !== null ? t('fx.try', {x: money(req)}) : '';
     btn.dataset.v = String(req || 0);
-    $('fxNote').textContent = join([req !== null && S0 ? t('fx.real', {x: money(req), c: pc(S0.chanceAt(req))}) : '', $('fxNote').textContent]);
   }
 
   /* ---------- decision ---------- */
@@ -878,8 +931,8 @@
     const q = R.q, H = q.H, nL = R.nL, L = R.L, end = H + nL, x = xTotal(p), mo = money(x);
     $('dIntro').textContent = t('dec.intro', {x: mo});
     // not on track yet, or Scenario 1 only comes after retirement: the whole keep-or-spend question doesn't apply
-    const short = x <= 0 ? null : ((hasRetirementGoal(p) && !p.noRetire && !ok(q, R.keep, nL)) ? 'dec.short' : ((R.m1 === null || R.m1 >= H) ? 'dec.na' : null));
-    $('decShort').textContent = short ? t(short) : ''; $('decShort').hidden = !short;
+    const ft = firstThing(), short = x <= 0 ? 'a.nothing' : ft ? 'dec.first' : ((hasRetirementGoal(p) && !p.noRetire && !ok(q, R.keep, nL)) ? 'dec.short' : ((R.m1 === null || R.m1 >= H) ? 'dec.na' : null));
+    $('decShort').textContent = short ? t(short, {f: ft ? ft.h.replace(/^First, /, '') : ''}) : ''; $('decShort').hidden = !short;
     $('decBody').hidden = $('dIntro').hidden = !!short;
     $('qB').textContent = t('q.b', {a: pct(p.growth - 0.02), c: pct(p.growth)});
     $('payLbl').innerHTML = esc(t(p.two ? 'pay.l2' : 'pay.l1')) + '<span class="hint">' + esc(t('pay.h')) + '</span>';
@@ -986,7 +1039,9 @@
   const SEV = {Health: 3, Rate: 1, Fit: 1, CarIns: 1, CarNeed: 1, Will: 1};
   // the order to fix things in, within the same weight
   const PRIO = ['Left', 'Cash', 'Exp', 'Job', 'HomePay', 'CarPay', 'KidCost', 'Health', 'Life', 'Fit', 'CarNeed', 'Other', 'Debt', 'Rate', 'BigPay', 'School', 'HomeIns', 'Income', 'CarIns', 'Will', 'Critical', 'Accident', 'House', 'Car', 'Sp'];
-  const byPrio = arr => arr.slice().sort((a, b) => (b.sev || 0) - (a.sev || 0) || (PRIO.indexOf(a.key) + 99) % 99 - (PRIO.indexOf(b.key) + 99) % 99);
+  // expensive debt goes before a bigger emergency fund (under a month of cash is already the heavier problem)
+  const prio = k => k === 'Exp' ? PRIO.indexOf('Cash') - 0.5 : (PRIO.indexOf(k) + 99) % 99;
+  const byPrio = arr => arr.slice().sort((a, b) => (b.sev || 0) - (a.sev || 0) || prio(a.key) - prio(b.key));
   // the problems by weight. A big home or car loan also pushes up the total repayments,
   // so when the repayments row needs attention too, the loans count with it, once
   function weights(items){
@@ -1030,10 +1085,10 @@
     const q = R.q, nL = R.nL, L = R.L;
     let rl = null, hl = null;
     // Level 0 is only for working for life with nothing at all put by for the day it isn't possible
-    const labour = p.keeps && !p.noRetire && p.start <= 0 && xTotal(p) <= 0 && !!lastMC && futState(p, lastMC) === 'a0';
+    const labour = p.keeps && !p.noRetire && p.start + p.pStart <= 0 && xTotal(p) <= 0 && !!lastMC && futState(p, lastMC) === 'a0';
     if (labour) rl = 0;
     else if (c.goal){
-      if (lastMC) rl = rlOf(p, futState(p, lastMC));
+      if (lastMC) rl = rlOf(p, futState(p, lastMC), lastMC);
     }
     if (c.I !== null && c.S !== null) hl = healthStep(c.gap, ITEMS);
     // no adventurer until every question is answered
@@ -1090,10 +1145,11 @@
         // retirement quest
         if (rl === 4) quests.push({label: t('quest.ret'), top: true, text: t('quest.retTop')});
         else {
-          const to = RANKS[rankOf(rl + 1, hl)];
+          const to = RANKS[rankOf(lastQuest ? Math.max(rl + 1, rungOf(lastQuest.a)) : rl + 1, hl)];
           let text;
           const x = lastQuest ? lastQuest.X : null, far = p.stopped || x === null || (c.left !== null && x - p.X > Math.max(0, c.left));
           if (!lastQuest) text = t('busy');
+          else if (c.waits) text = t('l.fit.wait');
           else if (far) text = t(p.stopped ? 'quest.retS' : (p.retire - p.age >= 10 ? 'quest.far' : 'quest.farS'), {a: lastQuest.a});
           else if (x <= p.X) text = t('quest.retClose');
           else text = join([t('quest.ret1', {x: money(x), now: money(p.X), a: lastQuest.a}), overPay(p, x)]);
@@ -1116,7 +1172,7 @@
         }
       }
       // when money today is in crisis, at risk or struggling, sort today out first, as the rank description says
-      if (hl !== null && hl <= 3 && quests.length === 2 && quests[1].label === t('quest.health')) quests.reverse();
+      if (hl !== null && (hl <= 3 || c.waits) && quests.length === 2 && quests[1].label === t('quest.health')) quests.reverse();
       $('rpgNextH').hidden = false;
       $('rpgQuests').innerHTML = quests.map(qq => '<div class="quest"><div class="qicon" style="background:' + (qq.to ? tierBg(RANKS.indexOf(qq.to)) : (qq.god ? GOD_BG : TIER_BG[3])) + '">' +
         (qq.to ? ICONS[qq.to.k] : (qq.god ? ICONS.god : ICONS.emperor)) + '</div><div><p class="qt">' + esc(qq.label) + '</p>' +
@@ -1145,12 +1201,12 @@
       if (here(withX(v))) x = v;
     }
     const atAge = ra => vary(p, {retire: ra});
-    if (p.retire - 1 > p.age && !above(atAge(p.age + 1))){
+    if (!p.stopped && p.retire - 1 > p.age && !above(atAge(p.age + 1))){
       let lo = p.age + 1, hi = p.retire;
       while (hi - lo > 1){ const mid = (lo + hi) >> 1; if (above(atAge(mid))) hi = mid; else lo = mid; }
       if (here(atAge(lo))) a = lo;
     }
-    const scaled = f => vary(p, {spend: p.spend * f, steps: p.steps.map(st => ({age: st.age, amt: st.amt * f}))});
+    const scaled = f => vary(p, {spend: p.spend * f});
     if (p.spend > 0){
       let lo = 1, hi = 2;
       while (above(scaled(hi)) && hi < 20) hi *= 2;
@@ -1171,7 +1227,7 @@
   }
   const waysText = (w, down) => {
     const pp = rkCtx.p, ways = [];
-    if (w.x !== null && !(!down && ((pp.pay > 0 && w.x > pp.pay) || pp.stopped))) ways.push(down ? (w.x <= 0 ? t('dn.x0') : t('dn.x', {x: money(w.x)})) : t('how.x', {x: money(w.x)}));
+    if (w.x !== null && !(!down && cantPay(pp, w.x))) ways.push(down ? (w.x <= 0 ? t('dn.x0') : t('dn.x', {x: money(w.x)})) : t('how.x', {x: money(w.x)}));
     if (w.a !== null) ways.push(t(pp.keeps ? 'how.aK' : 'how.a', {a: w.a}));
     if (w.y !== null) ways.push(t('how.y', {y: money(w.y)}));
     return ways.length ? ways.join(t('lv.howOr')) : t(down ? 'rk.downNone' : 'rk.mix');
@@ -1398,7 +1454,7 @@
   // the next age step and what adding each month it takes; null once 100 is likely
   function fitFor(p, st){
     const a = stepsOf(p).find(x => st.n[x] / window.MMA.sim.PATHS < PASS);
-    return a ? {a, X: (p === (state && state.p) && S0 ? S0 : market(p)).amount(PASS, a)} : null;
+    return a ? {a, X: amountFor(p, PASS, a)} : null;
   }
   function renderSummary(p, R){
     const raw = readRaw(), q = R.q, H = q.H, L = R.L, nL = R.nL, end = H + nL;
@@ -1449,24 +1505,28 @@
 
     // ---- today ----
     // gap: what's left before investing; short there is a crisis, short only because of investing is important
-    const living = p.stopped || (pays === 0 && p.start > 0);
+    // living off savings: stopped work, or savings that would cover the shortfall for five years whatever the pay
+    const under = I !== null && S !== null ? S + DP - I : 0, own = p.start + p.pStart + C, living = p.stopped || (under > 0 && own >= under * 60);
     const gap = (I !== null && S !== null) ? (living ? Math.max(0, I - S - DP) : I - S - DP) : null, left = gap === null ? null : gap - X;
     // a month that runs short or expensive debt comes before any target for later
     const waits = !living && ((left !== null && left < 0) || (Math.max(0, D - M) > 0 && (rate >= 10 || rate / 100 > p.growth)));
     if (left === null) miss('Left', t('m.left.na'));
-    else if (living && I - S - DP < 0) today.push(setCheck('Left', p.start + C >= (S + DP - I) * 60 ? 'good' : 'ok', t('m.left.living', {x: money(S + DP - I)})));
+    else if (living && I - S - DP < 0) today.push(setCheck('Left', p.stopped && own >= under * 60 ? 'good' : (X > 0 ? 'bad' : 'ok'), t('m.left.living', {x: money(S + DP - I)}), true, 2));
     else if (gap < 0) today.push(setCheck('Left', 'bad', t('m.left.crisis', {x: money(-gap)}), true, 3));
     else if (left < 0) today.push(setCheck('Left', 'bad', t('m.left.inv', {i: money(X), x: money(-left), y: money(Math.floor(gap / 10) * 10)}), true, 2));
     else if (left < 0.05 * I) today.push(setCheck('Left', 'ok', t('m.left.ok', {x: money(left)})));
     else today.push(setCheck('Left', 'good', t('m.left.good', {x: money(left)})));
     if (I === null) { miss('Rate', t('m.na.pay')); miss('Debt', t('m.na.pay')); }
-    else if (I <= 0 || p.stopped){
+    else if (I <= 0){
       setCheck('Rate', 'na', '', false);
       today.push(setCheck('Debt', DP <= 0 ? 'good' : 'bad', t(DP <= 0 ? 'm.debt.none' : 'm.debt.nopay', {x: money(DP)}), true, 2));
     }
     else {
       const r = X / I;
-      today.push(setCheck('Rate', r >= 0.15 ? 'good' : (r >= 0.10 ? 'ok' : 'bad'), t(waits ? 'm.rate.wait' : 'm.rate.t', {p: pct(r)})));
+      if (p.stopped) setCheck('Rate', 'na', '', false);
+      // nothing more to save for when 100 is already likely
+      else if (nextFit === null) today.push(setCheck('Rate', 'good', t('m.rate.done')));
+      else today.push(setCheck('Rate', r >= 0.15 ? 'good' : (X > 0 ? 'ok' : 'bad'), t(waits ? 'm.rate.wait' : 'm.rate.t', {p: pct(r)})));
       if (DP <= 0) today.push(setCheck('Debt', 'good', t('m.debt.none')));
       else { const d = DP / I; today.push(setCheck('Debt', d < 0.25 ? 'good' : (d <= 0.36 ? 'ok' : 'bad'), join([t('m.debt.t', {p: pct(d)}), d > 0.5 ? t('m.debt.u') : '']), true, d > 0.5 ? 3 : 2)); }
     }
@@ -1483,16 +1543,18 @@
       // interest above the growth needs attention; at credit-card rates (15% or more) it's urgent
       // debt at 10% or more always counts as dear, however fast someone hopes their savings grow
       const dear = rate >= 10 || rate / 100 > p.growth;
-      today.push(setCheck('Exp', dear ? 'bad' : 'good', join([t(dear ? (rate / 100 > p.growth ? 'm.exp.bad' : 'm.exp.sure') : 'm.exp.good', {r: pct(rate / 100), g: pct(p.growth)}), dear && rate >= 15 ? t('m.exp.u') : '', O > 0 && DP > 0 && O * rate / 1200 > DP ? t('m.exp.grow', {a: money(O * rate / 1200), b: money(DP)}) : '']), true, rate >= 15 ? 3 : 2));
+      const cards = Math.max(0, DP - (homePay || 0));
+      if (g('sRate') === null) miss('Exp', t('m.exp.ask'));
+      else today.push(setCheck('Exp', dear ? 'bad' : 'good', join([t(dear ? (rate / 100 > p.growth ? 'm.exp.bad' : 'm.exp.sure') : 'm.exp.good', {r: pct(rate / 100), g: pct(p.growth)}), dear && rate >= 15 ? t('m.exp.u') : '', DP > 0 && O * rate / 1200 > cards ? t('m.exp.grow', {a: money(O * rate / 1200), b: money(cards)}) : '']), true, rate >= 15 ? 3 : 2));
     }
 
     // ---- today vs tomorrow ----
-    if (p.noRetire) setCheck('Fit', 'na', '', false);
+    if (p.noRetire || p.stopped) setCheck('Fit', 'na', '', false);
     else if (!goal) miss('Fit', t('fut.noGoal.t'));
     else if (!nextFit) today.push(setCheck('Fit', 'good', left !== null && left > 0 ? t('l.fit.onSpare', {l: money(left)}) : t('l.fit.on')));
     else if (left === null) miss('Fit', t('l.fit.na'));
-    else if (nextFit.X === null) today.push(setCheck('Fit', 'bad', t(waits ? 'l.fit.wait' : 'l.fit.imp', {a: nextFit.a})));
-    else { const e = Math.max(0, nextFit.X - p.X); today.push(setCheck('Fit', left >= e ? 'good' : 'bad', t(waits ? 'l.fit.wait' : (left >= e ? 'l.fit.yes' : 'l.fit.no'), {e: money(e), l: money(Math.max(0, left)), a: nextFit.a}))); }
+    else if (nextFit.X === null) today.push(setCheck('Fit', rlOf(p, fs, lastMC) === 1 ? 'bad' : 'ok', t(waits ? 'l.fit.wait' : 'l.fit.imp', {a: nextFit.a})));
+    else { const e = Math.max(0, nextFit.X - p.X); today.push(setCheck('Fit', left >= e ? 'good' : (rlOf(p, fs, lastMC) === 1 ? 'bad' : 'ok'), t(waits ? 'l.fit.wait' : (left >= e ? 'l.fit.yes' : 'l.fit.no'), {e: money(e), l: money(Math.max(0, left)), a: nextFit.a}))); }
     const house = raw.sHouse || '';
     if (p.noRetire) setCheck('Sp', 'na', '', false);
     else if (!(p.spend > 0) || S === null || S <= 0) miss('Sp', t('l.sp.na'));
@@ -1512,7 +1574,9 @@
       today.push(setCheck(key, map[val], t(txt ? txt(val) : 'ck.' + key.charAt(0).toLowerCase() + key.slice(1) + '.' + val + '.t')));
     };
     const car = raw.sCar || '';
-    ck('Job', raw.sJob || '', {steady: 'good', unsteady: 'ok', no: 'bad'});
+    // someone who has stopped isn't asked about work
+    $('fdJob').hidden = $('fdIncome').hidden = p.stopped;
+    if (p.stopped) setCheck('Job', 'na', '', false); else ck('Job', raw.sJob || '', {steady: 'good', unsteady: 'ok', no: 'bad'});
     ck('House', house, {own: 'good', mortgage: 'ok', rent: 'ok', family: 'ok'});
     ck('Car', car, {own: 'good', loan: 'ok', family: 'ok', plan: 'ok', none: 'good'});
     // home and car loans as a share of take-home pay: the basis for keep, refinance, or sell and rent
@@ -1574,7 +1638,7 @@
       v => v === 'no' ? 'ck.homeIns.noRent.t' : 'ck.homeIns.rent.t');
     $('rwCarIns').hidden = $('fdCarIns').hidden = !(car === 'own' || car === 'loan');
     if (car === 'own' || car === 'loan') ck('CarIns', raw.sCarIns || '', {yes: 'good', no: 'bad'});
-    ck('Income', raw.sIncomeIns || '', {yes: 'good', work: 'good', no: 'ok'}, v => v === 'no' ? 'ck.income.no.t' : 'ck.income.yes.t');
+    if (p.stopped) setCheck('Income', 'na', '', false); else ck('Income', raw.sIncomeIns || '', {yes: 'good', work: 'good', no: 'ok'}, v => v === 'no' ? 'ck.income.no.t' : 'ck.income.yes.t');
     ck('Critical', raw.sCritical || '', {yes: 'good', no: 'ok'});
     ck('Accident', raw.sAccident || '', {yes: 'good', no: 'ok'});
     // a follow-up question waits, greyed out, until the question it follows is answered
@@ -1617,7 +1681,7 @@
     $('smCounts').innerHTML = (total && I !== null && S !== null) ? ['good', 'ok', 'bad'].map(k => '<span style="background:' + ST_COL[k] + '">' + esc(t('cnt.' + k, {n: cnt[k]})) + '</span>').join('') : '';
     $('hideAmts').checked = ui.hideAmts;
     const perfect = cnt.good > 0 && cnt.ok === 0 && cnt.bad === 0;
-    const adv = renderAdventurer(p, R, {goal, steadyOk, I, S, left, gap, cnt, missing, perfect});
+    const adv = renderAdventurer(p, R, {goal, steadyOk, I, S, left, gap, cnt, missing, perfect, waits});
     $('rpgLifeNote').textContent = '';
     // the next step up, worked out in the background, and a kind word for anyone below On track
     let next = '';
@@ -1634,14 +1698,14 @@
     // what's already going well, before the problems (only when there are problems to balance)
     const GOOD = ['Job', 'Left', 'Cash', 'Exp', 'Debt', 'HomePay', 'Rate', 'Fit', 'Health', 'Life', 'Other', 'Will'];
     const st = k => { const it = ITEMS.find(i => i.key === k); return it ? it.st : null; };
-    const goods = GOOD.filter(k => st(k) === 'good' && !(st('Exp') === 'bad' && (k === 'Debt' || k === 'Other'))).slice(0, 2).map(k => t('good.' + k));
+    const goods = GOOD.filter(k => st(k) === 'good' && !(living && k === 'Left') && !(st('Exp') === 'bad' && (k === 'Debt' || k === 'Other'))).slice(0, 2).map(k => t('good.' + k));
     const hasProblems = ITEMS.some(i => i.st === 'ok' || i.st === 'bad');
     $('rpgGood').textContent = goods.length && hasProblems ? t('good.t', {items: goods.join(t('good.and'))}) : '';
     // when several things need attention, point at the few that matter most: the heaviest first
     const wt = weights(ITEMS), all = wt[3].concat(wt[2], wt[1]), bads = all.slice(0, 3).map(i => i.key);
     $('startHere').hidden = all.length < 2;
     $('startList').innerHTML = bads.map(k => { const row = $('rw' + k); return '<li><button type="button" class="linkbtn" data-fix="' + k + '">' + esc(row ? row.querySelector('.q').textContent : k) + '</button></li>'; }).join('');
-    return Object.assign({DP, I, S, dear: O > 0 && (rate >= 10 || rate / 100 > p.growth) ? rate : 0, grows: O > 0 && DP > 0 && O * rate / 1200 > DP, fs, missing, cnt, gap, left, steadyOk}, adv);
+    return Object.assign({DP, I, S, dear: O > 0 && (rate >= 10 || rate / 100 > p.growth) ? rate : 0, grows: O > 0 && DP > 0 && O * rate / 1200 > Math.max(0, DP - (homePay || 0)), under: p.stopped ? 0 : Math.max(0, under), lowCash: S !== null && S + DP > 0 && C < S + DP, fs, missing, cnt, gap, left, steadyOk}, adv);
   }
   // three tabs: My plan (your numbers and the answer), My details (every question) and Quests (your adventurer)
   const TABS = {plan: ['pagePlan', 'tabPlan'], det: ['pageDet', 'tabDet'], q: ['pageQ', 'tabQ']};
@@ -1849,8 +1913,8 @@
     unitCash = ui.unit === 'cash';
     $('partner').hidden = !p.two;
     document.querySelectorAll('.pgrow').forEach(el => el.hidden = !!raw.pSame);
-    const bg = p.blend && !p.hold && (Math.abs(p.growth - p.ownGrowth) > 5e-4 || Math.abs(p.growthR - p.ownGrowthR) > 5e-4);
-    const bv = p.blend && !p.hold && (Math.abs(p.vol1 - p.ownVol1) > 5e-4 || Math.abs(p.vol2 - p.ownVol2) > 5e-4);
+    const bg = p.blend && !p.parts && (Math.abs(p.growth - p.ownGrowth) > 5e-4 || Math.abs(p.growthR - p.ownGrowthR) > 5e-4);
+    const bv = p.blend && !p.parts && (Math.abs(p.vol1 - p.ownVol1) > 5e-4 || Math.abs(p.vol2 - p.ownVol2) > 5e-4);
     $('blendNote').textContent = join([bg ? t('x.blend', {a: pct(p.growth), b: pct(p.growthR)}) : '', bv ? t('x.blendVol', {a: pct(p.vol1), b: pct(p.vol2)}) : '']);
     document.querySelectorAll('.whose').forEach(el => el.hidden = !p.two);
     $('unitSeg').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === ui.unit)));
@@ -1872,11 +1936,11 @@
     st0 = S0 && goalSet(p) ? S0.run(p.X) : null;
     lastChance = st0 ? st0.chance : null; lastMC = st0;
     // what the next step of the adventurer's ladder takes
-    if (st0){ const rl = rlOf(p, futState(p, st0)), a = rl < 4 ? ageOfRl(p, rl + 1) : null; lastQuest = a ? {a, X: S0.amount(PASS, a)} : null; }
+    if (st0){ const rl = rlOf(p, futState(p, st0), st0), a = rl < 4 ? ageOfRl(p, rl + 1) : null; lastQuest = a ? {a, X: amountFor(p, PASS, a)} : null; }
     renderScen(p, R); renderStop(p, R); renderRetirement(p, R); renderBadStart(p, R);
-    renderAges(p, R, open.id === 'pAges'); renderFix(p, R); renderDecision(p, R); renderMethod(p, R);
+    renderAges(p, R, open.id === 'pAges'); renderFix(p, R); renderMethod(p, R);
     if (open.id === 'pPlans') renderPlans(true);
-    sum0 = renderSummary(p, R);
+    sum0 = renderSummary(p, R); renderDecision(p, R);
     if (potChart) updateCharts(p, R);
     syncChips(); renderDetails(p, raw); renderSmall(p); sortChecks();
     if (trying()) runTrial(); else { tr = null; paint(); }
@@ -1922,7 +1986,7 @@
   }
   function runTrial(){
     const p = planOf(trial), keepLevel = tr && tr.level;
-    const onlyX = !trial.place && trial.retire === undefined && trial.spend === undefined && !p.parts;
+    const onlyX = !trial.place && trial.retire === undefined && trial.spend === undefined && !p.parts && !p.blend;
     const S = onlyX ? S0 : market(p);
     tr = {p, S, st: goalSet(p) && S ? S.run(p.X) : null, level: keepLevel || null};
     paint();
@@ -2010,6 +2074,13 @@
         '<small>' + (skip ? esc(t('ms.skip')) : pc(share(a))) + '</small><span class="sr">' + esc(skip ? '' : t(on ? 'ms.yes' : 'ms.no')) + '</span></div>';
     }).join('') + '</div>';
   }
+  // other income a month once the savings are gone: what comes in then, or the next that starts
+  function after(p, mid){
+    const q = makeModel(p, false), m = Math.min(q.len - 1, Math.max(q.H, Math.round((mid - p.age) * 12) + 1));
+    if (q.inc[m] > 0) return ' ' + t('wk.pen', {x: money(q.inc[m]), y: money(q.spendA[m])});
+    for (let k = m; k < q.len; k++) if (q.inc[k] > 0) return ' ' + t('wk.penL', {a: Math.floor(p.age + k / 12), x: money(q.inc[k]), y: money(q.spendA[k])});
+    return '';
+  }
   const yearsTxt = y => { const h = Math.round(y * 2) / 2, w = Math.floor(h); return h < 0.5 ? t('yr.less') : t(h % 1 ? (w ? 'yr.half' : 'yr.halfOnly') : (w === 1 ? 'yr.one' : 'yr.n'), {n: w}); };
   function paintAnswer(){
     const el = $('answer'), p = tr ? tr.p : state.p, st = tr ? tr.st : st0, W = $('ways');
@@ -2017,8 +2088,10 @@
     W.hidden = true;
     if (state.p.noRetire && !tr){ el.innerHTML = '<h2 class="ansh">' + esc(t('fut.never.h')) + '</h2><p>' + esc(t('never.note')) + '</p><button type="button" class="bigbtn" data-ed="retire">' + esc(t('never.b')) + '</button>'; return; }
     if (!st){ el.innerHTML = '<h2 class="ansh">' + esc(t('ans.none.h')) + '</h2><p>' + esc(t('ans.none')) + '</p><button type="button" class="bigbtn" data-ed="spend">' + esc(t('ans.none.b')) + '</button>'; return; }
-    const sure = '<p class="sm">' + (p.hold ? esc(t('as.split', {b: pct(p.growthR)})) : esc(t(p.growth === p.growthR ? 'as.grow1' : (place((trial.place ? trial.place.raw : readRaw()).place) ? 'as.growC' : 'as.grow'), {a: pct(p.growth), b: pct(p.growthR)}))) + ' <button type="button" class="linkbtn" data-ed="place">' + esc(t('change')) + '</button></p>' + placeWarn(p) +
+    const sure = '<p class="sm">' + (p.stopped ? esc(t('as.grow1', {a: pct(p.growthR)})) : p.parts ? esc(t('as.split', {b: pct(p.growthR)})) : esc(t(p.growth === p.growthR ? 'as.grow1' : (place((trial.place ? trial.place.raw : readRaw()).place) ? 'as.growC' : 'as.grow'), {a: pct(p.growth), b: pct(p.growthR)}))) + ' <button type="button" class="linkbtn" data-ed="place">' + esc(t('change')) + '</button>' + (p.fees > 0 || /^(bank|deposit)$/.test(readRaw().place) ? '' : ' ' + esc(t('as.fee'))) + '</p>' + placeWarn(p) +
       '<button type="button" class="row1" data-pane="pSure"><span>' + esc(t('sure.h')) + '</span><small>›</small></button>';
+    // the test expects each month to pay for itself until you stop work
+    const gapNote = sum0 && sum0.under > 0 && !p.stopped ? '<p class="flag">' + esc(t('fl.gap', {x: money(sum0.under), r: p.retire})) + '</p>' : '';
     const badly = st.bad < 100 ? t('ans.bad', {a: ageOut(st.bad)}) : t('ans.badOk');
     if (weak()){
       const mid = Math.min(st.mid, 200), yrs = mid - p.retire, m0 = Math.min(st0.mid, 200) - state.p.retire;
@@ -2026,20 +2099,20 @@
       const passed = [70, 80, 90, 100].filter(a => a > p.retire && st.n[a] / 10000 >= PASS), end = !next ? 100 : (mid >= next && next < 100 ? next + 10 : next);
       const w = clamp((mid - p.retire) / (end - p.retire), 0.02, 1) * 100;
       el.innerHTML = '<h2 class="ansh">' + esc(tr ? t('wk.try', {a: isFinite(st.mid) ? ageOut(st.mid) : '100+'}) : passed.length ? t('ans.some', {a: passed[passed.length - 1]}) : t(p.start > 0 ? 'wk.h' : 'wk.h0')) + '</h2>' + (tr || p.stopped || passed.length || firstThing() ? '' : '<p class="sm">' + esc(t('wk.many')) + '</p>') +
-        '<p>' + (tr ? esc(t(yrs > m0 + 0.2 ? 'wk.up' : 'wk.same', {y: yearsTxt(yrs), z: yearsTxt(m0)})) : esc(t(p.stopped ? 'wk.soS' : p.keeps ? 'wk.soK' : 'wk.so', {y: yearsTxt(yrs), r: p.retire}) + (p.incomes.length ? ' ' + t('wk.pen', {x: money(p.incomes.reduce((a, x) => a + (x.to === null || x.to > st.mid ? x.amt : 0), 0)), y: money(p.spend)}) : ''))) + '</p>' +
+        '<p>' + (tr ? esc(t(yrs > m0 + 0.2 ? 'wk.up' : 'wk.same', {y: yearsTxt(yrs), z: yearsTxt(m0)})) : esc(t(p.stopped ? 'wk.soS' : p.keeps ? 'wk.soK' : 'wk.so', {y: yearsTxt(yrs), r: p.retire}) + (isFinite(st.mid) ? after(p, st.mid) : ''))) + '</p>' +
         '<div class="yrs"><b style="width:' + w + '%"></b><span class="me" style="left:' + clamp(w, 6, 94) + '%">' + ic(n, '') + '</span><span style="left:0" class="l">' + p.retire + '</span>' +
         passed.map(a => '<span style="left:' + ((a - p.retire) / (end - p.retire) * 100) + '%">' + a + ' ✓</span>').join('') + (end !== next && next ? '<span style="left:' + ((next - p.retire) / (end - p.retire) * 100) + '%">' + next + '</span>' : '') + (passed.includes(end) ? '' : '<span class="r" style="left:100%">' + end + '</span>') + '</div>' +
         '<p class="sm">' + esc(t('wk.half')) + ' ' + esc(st.bad < 100 ? t('wk.bad', {a: ageOut(st.bad)}) : '') + '</p>' +
         '<p class="sm"><b>' + esc(next ? t('wk.next', {a: next, c: pc(st.n[next] / 10000)}) : t('wk.all')) + '</b> ' + esc(next === 100 ? '' : t('wk.goal', {c: pc(st.chance)})) + '</p>' +
         (p.legacy > 0 ? '<p class="sm">' + esc(t('wk.leg', {x: money(p.legacy)})) + '</p>' : '') +
         '<details class="more ages"><summary>' + esc(t('ages.h')) + '</summary>' + path(st, n) + '<p class="sm">' + esc(t('ages.s')) + '</p></details>' +
-        (tr && st.mid < 100 ? '<p class="flag">' + esc(t('wk.gone', {a: ageOut(st.mid)}) + (p.incomes.some(x => x.to === null || x.to > st.mid) ? ' ' + t('wk.pen', {x: money(p.incomes.filter(x => x.to === null || x.to > st.mid).reduce((a, x) => a + x.amt, 0)), y: money(p.spend)}) : '')) + '</p>' : '') + sure;
+        (tr && st.mid < 100 ? '<p class="flag">' + esc(t('wk.gone', {a: ageOut(st.mid)}) + after(p, st.mid)) + '</p>' : '') + gapNote + sure;
       if (!tr) paintWays();
       return;
     }
     const passed = [70, 80, 90, 100].filter(a => a > p.retire && st.n[a] / 10000 >= PASS).pop();
     const h = st.n[100] / 10000 >= PASS ? t(st.n.never / 10000 >= PASS ? 'ans.never' : 'ans.100') : (passed ? t('ans.some', {a: passed}) : t('ans.few'));
-    el.innerHTML = '<h2 class="ansh">' + esc(h) + '</h2><p><b class="chance">' + pc(st.chance) + '</b> ' + esc(t('ans.chance', {leave: p.legacy > 0 ? t('ans.leave', {x: money(p.legacy)}) : ''})) + '</p>' + path(st, n) + '<p class="sm">' + esc(badly) + (st.chance < PASS ? ' ' + esc(t('ages.s')) : '') + '</p>' + spendFlag(p) + sure;
+    el.innerHTML = '<h2 class="ansh">' + esc(h) + '</h2><p><b class="chance">' + pc(st.chance) + '</b> ' + esc(t('ans.chance', {leave: p.legacy > 0 ? t('ans.leave', {x: money(p.legacy)}) : ''})) + '</p>' + path(st, n) + '<p class="sm">' + esc(badly) + (st.chance < PASS ? ' ' + esc(t('ages.s')) : '') + '</p>' + gapNote + spendFlag(p) + sure;
   }
   // a retirement budget far below today's spending is the most common way to fool yourself
   function spendFlag(p){
@@ -2085,7 +2158,7 @@
       if (open.id !== 'earn') return;
       const p = state.p, ages = [70, 80, 90, 100].filter(a => a > p.retire && st0.n[a] / 10000 < PASS), want = [ages[0], 100].filter((a, i, l) => a && l.indexOf(a) === i && ages.includes(a)), short = sum0 && sum0.left < 0 ? -sum0.left : 0;
       earnRows = earnSteps(p).map(earnRow);
-      const need = want.map(a => [a, earnNeed(a)]).filter(x => x[1] !== null).map(([a, x]) => t('er.need', {a, x: money(tidy(x + short))}));
+      const need = want.map(a => [a, earnNeed(a)]).filter(x => x[1] !== null).map(([a, x]) => t('er.need', {a, x: money(Math.ceil((x + short) * 1.005 / 50) * 50)}));
       $('erBox').innerHTML = earnRows.map(([h, s, tl], i) => '<div class="go2"><p>' + esc(h) + '<small>' + esc(s) + '</small></p>' + (tl ? tryBtn('data-earn="' + i + '"', h) : '') + '</div>').join('') + (ages.length ? '<p class="md">' + esc(need.length ? need.join(' ') : t('er.far')) + '</p>' : '');
     }, 30);
   }
@@ -2113,7 +2186,7 @@
         const less = tidy(p.spend * 0.9); if (less > 0 && less < p.spend){ const q = vary(p, {spend: less}); rows.push([t('wy.less', {x: money(less), y: money(p.spend)}), last(market(q).run(q.X), p.retire), {spend: less}]); if (rows[0][1] === last(st0, p.retire)) rows.pop(); }
         if (!p.stopped) [5, 7].forEach(d => { const a = p.retire + d; if (a <= 75 && a < GOAL - 5){ const q = vary(p, {retire: a}); rows.push([t(p.keeps ? 'wy.workK' : 'wy.work', {a, b: p.retire}), join([t('wy.years', {n: d}), last(market(q).run(q.X), a)]), {retire: a}]); } });
         const more = Math.max(10, tidy(Math.max(p.X * 0.125, 10))), s2 = S0.run(p.X + more), mth = Math.round((s2.mid - st0.mid) * 12);
-        if (isFinite(mth) && mth > 0 && !p.stopped && !firstThing() && !(sum0 && sum0.left !== null && sum0.left < more)) rows.push([t('wy.more', {x: money(more)}), t(mth === 1 ? 'wy.mth1' : 'wy.mth', {n: mth}), {X: p.X + more}]);
+        if (isFinite(mth) && mth > 0 && !p.stopped && !firstThing() && !(sum0 && (sum0.lowCash || (sum0.left !== null && sum0.left < more)))) rows.push([t('wy.more', {x: money(more)}), t(mth === 1 ? 'wy.mth1' : 'wy.mth', {n: mth}), {X: p.X + more}]);
         // earning more leads when there's time for it to count; close to stopping work, the others do more
         if (canEarn(p)){ const e = earnSteps(p)[0], r = e ? earnRow(e) : null; if (r) rows.splice(p.retire - p.age >= 10 ? 0 : rows.length, 0, [r[0], r[1], r[2], 'earn']); }
         waysRows = rows; if (weak() && !tr) paintWays();
@@ -2240,14 +2313,14 @@
       if (d > 0.5 && urgent) a += ' ' + t('ed.first', {q: $('rw' + urgent.key).querySelector('.q').textContent});
       if (p.parts) a += ' ' + t('ed.split');
       if (p.X > 0 || v > 0) a = join([a, t('ed.year', {x: money(v * 12)})]);
-    } else if (k === 'retire') a = same ? '' : t(v > p.retire ? 'ed.later' : 'ed.sooner', {n: Math.abs(v - p.retire)});
+    } else if (k === 'retire') a = same ? '' : t((v > p.retire ? 'ed.later' : 'ed.sooner') + (Math.abs(v - p.retire) === 1 ? '1' : ''), {n: Math.abs(v - p.retire)});
     else { const S = g0('sSpend'); a = t('ed.today') + (S ? ' ' + t('ed.nowSpend', {x: money(S)}) : ''); }
     $('edAff').textContent = a.trim();
   }
   // the smallest change of one kind that reaches a chance
   function solve(k, c){
     const p = trial.place || Object.keys(trial).some(x => x !== k) ? planOf(Object.assign({}, trial, {[k]: undefined})) : state.p;
-    if (k === 'X') return (p === state.p ? S0 : market(p)).amount(c);
+    if (k === 'X') return amountFor(p, c);
     const at = o => { const q = vary(p, o); return market(q).run(q.X).chance >= c; };
     if (k === 'retire'){
       let lo = p.age, hi = 85;
@@ -2301,13 +2374,14 @@
     const p = state.p;
     if (!st0) return openEditor('spend');
     if (weak()){ showTab('plan'); closeSheet(); $('ways').scrollIntoView({behavior: 'smooth'}); return; }
+    if (st0.chance >= 0.99) return openSheet('ways', t('ln.better'), '<p class="md">' + esc(t('w3.top', {c: pc(st0.chance)})) + '</p>');
     const c = TARGETS.concat(PASS).sort().find(x => x > st0.chance && x >= PASS) || 0.99, urgent = g0('pay') !== null ? weights(ITEMS)[3][0] : null;
     openSheet('ways', t('ln.better'), '<p class="note">' + esc(t('w3.s', {c: Math.round(c * 100) + '%'})) + '</p>' + (urgent ? '<p class="flag">' + esc(t('w3.first', {q: $('rw' + urgent.key).querySelector('.q').textContent})) + ' <button type="button" class="linkbtn" data-fix="' + urgent.key + '">' + esc(t('q.fix')) + '</button></p>' : '') + '<div id="w3">' + esc(t('busy')) + '</div>');
     setTimeout(() => {
       if (open.id !== 'ways') return;
       const x = solve('X', c), a = solve('retire', c), y = solve('spend', c), I = g0('pay'), left = sum0 ? sum0.left : null;
       const rows = [['X', t('w3.X'), x === null ? null : t('w3.X.v', {x: money(x), d: money(x - p.X)}) + (left !== null ? ' ' + t(x - p.X <= left ? 'w3.ok' : 'w3.no', {l: money(Math.max(0, left))}) : ''), x],
-        ['retire', t('w3.retire'), a === null ? null : t('w3.retire.v', {a, n: a - p.retire}), a], ['spend', t('w3.spend'), y === null || y <= 0 ? null : t('w3.spend.v', {x: money(y), d: money(p.spend - y)}), y]];
+        ['retire', t('w3.retire'), a === null ? null : t(a - p.retire === 1 ? 'w3.retire.v1' : 'w3.retire.v', {a, n: a - p.retire}), a], ['spend', t('w3.spend'), y === null || y <= 0 ? null : t('w3.spend.v', {x: money(y), d: money(p.spend - y)}), y]];
       $('w3').innerHTML = rows.map(([k, h, s, v]) => '<div class="go2"><p>' + esc(h) + '<small>' + esc(s || t('notPossible')) + '</small></p>' + (s ? tryBtn('data-lev="' + k + '" data-v="' + v + '"', h) : '') + '</div>').join('') + '<p class="sm" style="margin-top:10px">' + esc(t('w3.mix')) + '</p>';
     }, 30);
   }
@@ -2409,9 +2483,9 @@
   }
   // Bitcoin, honestly: why people hope for it and what it usually does, from this person's own plan. Never a lecture.
   function bothSides(st, others, p){
-    const cap = a => Math.min(a, 100), far = a => a < 100 ? t('bs2.to', {a: Math.floor(a)}) : t('bs2.past'), mids = others.map(x => cap(x.mid)).sort((a, b) => a - b), typical = mids[Math.floor(mids.length / 2)], best = Math.max(...others.map(x => x.good));
+    const cap = a => Math.min(a, 100), far = a => a < 100 ? t('bs2.to', {a: Math.floor(a)}) : t('bs2.past'), mids = others.map(x => cap(x.mid)).sort((a, b) => a - b), typical = mids[Math.floor(mids.length / 2)], best = Math.max(...others.map(x => x.good)), chances = others.map(x => x.chance).sort((a, b) => a - b)[Math.floor(others.length / 2)];
     const up = join([t('bs2.up', {g: far(st.good)}), cap(st.good) >= cap(best) + 1 ? t('bs2.best') : '']);
-    const usual = join([t('bs2.mid', {m: far(st.mid)}), cap(st.mid) < typical - 2 ? t('bs2.less') : (cap(st.mid) <= typical + 2 ? t('bs2.same') : ''), st.bad - p.retire < 0.75 ? t('bs2.gone') : t('bs2.bad', {b: far(st.bad)})]);
+    const usual = join([t('bs2.mid', {m: far(st.mid)}), cap(st.mid) < typical - 2 ? t('bs2.less') : cap(st.mid) >= 100 && typical >= 100 && st.chance < chances - 0.05 ? t('bs2.lessC') : (cap(st.mid) <= typical + 2 ? t('bs2.same') : ''), st.bad - p.retire < 0.75 ? t('bs2.gone') : t('bs2.bad', {b: far(st.bad)}), t('bs2.fail', {c: pc(1 - st.chance)})]);
     return '<div class="sides"><p><b>' + esc(t('bs2.h1')) + '</b> ' + esc(up) + '</p><p><b>' + esc(t('bs2.h2')) + '</b> ' + esc(usual) + '</p>' + (sum0 && sum0.dear ? '<p>' + esc(t('bs2.debt', {r: pct(sum0.dear / 100)})) + '</p>' : '') + (weak() ? '<p>' + esc(t(p.stopped ? 'bs2.sureS' : 'bs2.sure')) + '</p>' : '') + '</div>';
   }
   function pickCompare(){
@@ -2438,7 +2512,7 @@
     const p = state.p, has = !!st0;
     $('pEnough').querySelectorAll('.chart, .sttab').forEach(el => { el.hidden = !has || !payChart && el.classList.contains('chart'); });
     if (!has){ $('stSweet').textContent = t('ans.none'); $('stRule').textContent = ''; return; }
-    const sw = sweetSpot(S0), T = TARGETS.map(c => ({c, X: S0.amount(c)}));
+    const sw = sweetSpot(S0), T = TARGETS.map(c => ({c, X: amountFor(p, c)}));
     $('stSweet').textContent = sw.top ? t('st.sweetTop', {c: pc(sw.c0)}) : (sw.none ? t('st.sweetNone') : t('st.sweet', {x: money(tidy(sw.X)), c: Math.round(sw.c * 100) + '%'}));
     $('stRule').textContent = sw.top ? '' : t('st.rule', {a: Math.round(sw.from * 100) + '%', b: Math.round(sw.from * 100 + 10) + '%'});
     $('stTargets').innerHTML = '<div class="strow sthead">' + ['st.c1', 'st.c2', 'st.c3', 'st.c4'].map(k => '<span>' + esc(t(k)) + '</span>').join('') + '</div>' + T.map((g, i) => {
@@ -2485,7 +2559,7 @@
     setTimeout(() => {
       if (mine !== token || open.id !== 'pSure') return;
       const lp = lower(p, 0.01); $('sureTop').innerHTML = body(pc(market(lp).run(lp.X).chance));
-      if (S0.parts){
+      if (S0.parts && p.parts){
         const ps = S0.parts(p.X), H = p.years * 12;
         $('spParts').innerHTML = '<h3>' + esc(t('pt.h', {a: p.retire})) + '</h3><p class="note">' + esc(t('pt.s', {u: unitWords()})) + '</p>' + ps.map((x, i) => { const h = p.hold[i];
           return '<div class="ptr"><b>' + esc(h.id === 'partner' ? t('ad.two') : h.id === 'own' ? t('pl.own') : t('pl.' + h.id)) + '</b><div>' + [['pt.bad', x.bad], ['pt.mid', x.mid], ['pt.good', x.good]].map(([k, v]) => '<span><small>' + esc(t(k)) + '</small>' + esc(mon(p, v, H)) + '</span>').join('') + '</div>' +
@@ -2504,7 +2578,7 @@
     S('fSteps', p.steps.length ? String(p.steps.length) : t('none')); S('fTwo', t(p.two ? 'on' : 'off'));
     S('fMonth', st(['Left', 'Rate', 'Cash'])); S('fDebt', (g0('sDebtPay') || g0('sDebt')) ? st(['Debt', 'Other', 'Exp']) : t('none'));
     S('fLife', st(['Job', 'House', 'HomePay', 'Car', 'CarPay', 'CarNeed', 'Deps', 'Kids', 'School', 'KidCost', 'Big', 'BigPay', 'Will'])); S('fIns', st(['Health', 'Life', 'HomeIns', 'CarIns', 'Income', 'Critical', 'Accident']));
-    ['growth', 'vol1'].forEach(k => { $(k).closest('.field').hidden = !!p.parts; }); S('fGrow', t(p.hold ? 'ds.growN' : p.growth === p.growthR ? 'ds.grow1' : 'ds.grow', {a: pct(p.growth), b: pct(p.growthR), c: pct(p.infl)})); S('fSet', '');
+    ['growth', 'vol1'].forEach(k => { $(k).closest('.field').hidden = !!p.parts; }); S('fGrow', t(p.parts ? 'ds.growN' : p.growth === p.growthR ? 'ds.grow1' : 'ds.grow', {a: pct(p.growth), b: pct(p.growthR), c: pct(p.infl)})); S('fSet', '');
     document.querySelectorAll('.placenow').forEach(el => { el.textContent = placeName(raw); });
     const p2 = place(raw.place2); document.querySelectorAll('.placenow2').forEach(el => { el.textContent = p2 ? t('pl.' + p2.id) : t('pl.after.now', {g: pct(p.growthR)}); });
   }
@@ -2631,7 +2705,7 @@
         b = A.place === 'split' ? '<div id="spBox"></div><button type="button" class="linkbtn" data-ch="one">' + esc(t('sp.one')) + '</button>' : placeList(A.place) + '<button type="button" class="prow" data-ch="split"><span class="pi" aria-hidden="true">🧺</span><span class="pt"><b>' + esc(t('pl.many')) + '</b><small>' + esc(t('pl.many.d')) + '</small></span><i>›</i></button>' + '<button type="button" class="prow' + (A.place === 'own' ? ' on' : '') + '" data-ch="own"><span class="pi" aria-hidden="true">✎</span><span class="pt"><b>' + esc(t('pl.own')) + '</b><small>' + esc(t('pl.own.d')) + '</small></span></button>' + (A.place === 'own' ? '<label class="mini"><span>' + esc(t('sp.g')) + ' (%)</span><input class="bignum sm2" id="qOwn" inputmode="decimal" autocomplete="off" value="' + (A.own || '') + '"></label>' : '') + '<button type="button" class="prow' + (A.place === 'unsure' ? ' on' : '') + '" data-ch="unsure"><span class="pi" aria-hidden="true">🤔</span><span class="pt"><b>' + esc(t('pl.unsure')) + '</b><small>' + esc(t('pl.unsure.d')) + '</small></span></button><p class="sm">' + esc(t('pl.note')) + '</p>';
       }
       if (s === 'add'){ q = t('q.add'); h = t('q.add.s'); b = bigIn('qIn', A.add) + '<p class="sm" id="qYear"></p>'; }
-      if (s === 'other'){ q = t(A.stopped ? 'q.otherS' : 'q.other'); h = t('q.other.s'); b = choice('no', t('no'), '', A.other === 'no') + choice('unsure', t('q.other.unsure'), t('q.other.unsure.s'), A.other === 'unsure') + choice('yes', t('yes'), '', A.other === 'yes') + (A.other === 'yes' ? '<div class="mini2"><label class="mini"><span>' + esc(t('q.other.amt')) + '</span><input class="bignum sm2" id="qAmt" inputmode="numeric" autocomplete="off" value="' + (A.otherAmt ? num(A.otherAmt) : '') + '"></label><label class="mini"><span>' + esc(t('q.other.age')) + '</span><input class="bignum sm2" id="qAge" inputmode="numeric" autocomplete="off" value="' + (A.otherAge || '') + '"></label></div>' : ''); }
+      if (s === 'other'){ q = t(A.stopped ? 'q.otherS' : 'q.other'); h = t('q.other.s'); b = choice('no', t('no'), '', A.other === 'no') + choice('unsure', t('q.other.unsure'), t('q.other.unsure.s'), A.other === 'unsure') + choice('yes', t('yes'), '', A.other === 'yes') + (A.other === 'yes' ? '<div class="mini2"><label class="mini"><span>' + esc(t('q.other.amt')) + '</span><input class="bignum sm2" id="qAmt" inputmode="numeric" autocomplete="off" value="' + (A.otherAmt ? num(A.otherAmt) : '') + '"></label><label class="mini"><span>' + esc(t('q.other.age')) + '</span><input class="bignum sm2" id="qAge" inputmode="numeric" autocomplete="off" value="' + (A.otherAge || '') + '"></label></div><p class="md"><b>' + esc(t('q.other.up')) + '</b></p><p class="sm">' + esc(t('q.other.up.s')) + '</p><div class="mini2">' + choice('upYes', t('yes'), '', A.otherUp === true) + choice('upNo', t('no'), '', A.otherUp === false) + '</div>' : ''); }
       el.innerHTML = '<div class="qwrap"><div class="prog"><button type="button" class="linkbtn" id="qBack">‹ ' + esc(t('back')) + '</button>' + Array.from({length: QN}, (_, k) => '<i class="' + (k < i ? 'on' : '') + '"></i>').join('') + '<span>' + esc(t('q.of', {i, n: QN})) + '</span></div><h1 id="qH" tabindex="-1">' + esc(q) + '</h1><p class="note">' + esc(h) + '</p>' + b + '<p class="warn" id="qErr" role="alert"></p><button type="button" class="bigbtn" id="qNext">' + esc(t(i === QN ? 'q.end' : 'next')) + '</button></div>';
       if (s === 'where' && A.place === 'split'){ spDone = true; if (!sp) sp = A.split || [{p: 'world', a: A.saved || 0, m: A.add || 0}, {p: 'bank', a: 0, m: 0}]; drawSplit(); }
     }
@@ -2658,7 +2732,7 @@
     if (s === 'add'){ if (!(v >= 0)) return err('qe.zero'); A.add = v; }
     if (s === 'other'){
       if (!A.other) return err('qe.pick');
-      if (A.other === 'yes'){ A.otherAmt = parseFloat($('qAmt').value.replace(/[^0-9.]/g, '')) || 0; A.otherAge = parseFloat($('qAge').value.replace(/[^0-9.]/g, '')) || 0; if (!(A.otherAmt > 0)) return err('qe.num'); }
+      if (A.other === 'yes'){ A.otherAmt = parseFloat($('qAmt').value.replace(/[^0-9.]/g, '')) || 0; A.otherAge = parseFloat($('qAge').value.replace(/[^0-9.]/g, '')) || 0; if (!(A.otherAmt > 0)) return err('qe.num'); if (typeof A.otherUp !== 'boolean') return err('qe.up'); }
       return finishSetup();
     }
     ui.step++;
@@ -2675,7 +2749,7 @@
     let r = null;
     if (A.place === 'split'){ sp = A.split; r = splitRaw(); } else if (A.place === 'own') r = {place: '', place2: '', placeMix: '', growth: String(A.own), growth2: String(Math.min(A.own, 7))}; else r = rawFor(place(A.place === 'unsure' ? 'mix' : A.place));
     Object.keys(r).forEach(k => setIn(k, r[k]));
-    if (A.other === 'yes'){ const raw = readRaw(); raw.nInc = 1; raw.in1Amt = num(A.otherAmt); raw.in1From = A.otherAge || ''; raw.in1Ix = 'real'; raw.in1Name = t('q.other.name'); writeRaw(raw); }
+    if (A.other === 'yes'){ const raw = readRaw(); raw.nInc = 1; raw.in1Amt = num(A.otherAmt); raw.in1From = A.otherAge || ''; raw.in1Ix = A.otherUp ? 'real' : 'fixed'; raw.in1Name = t('q.other.name'); writeRaw(raw); }
     ui.done = true; ui.example = false; ui.step = 0; ui.a = {}; ui.tab = 'plan'; sp = null; spDone = null;
     closeSetup(); applyTab(); render(); keepJourney(t('jr.first')); window.scrollTo(0, 0);
   }
@@ -2709,7 +2783,7 @@
     const left = setsLeft()[setNo];
     // a question still open: go to it instead of moving on
     if (left.length){
-      const k = left[0], f = $('fd' + k) || (k === 'Left' || k === 'Rate' ? $(g0('pay') === null ? 'sIncome' : 'sSpend').closest('.field') : k === 'Cash' ? $('sSpend').closest('.field') : k === 'Debt' || k === 'Other' ? $('sIncome').closest('.field') : null);
+      const k = left[0], f = $('fd' + k) || (k === 'Left' || k === 'Rate' ? $(g0('pay') === null ? 'sIncome' : 'sSpend').closest('.field') : k === 'Cash' ? $('sSpend').closest('.field') : k === 'Debt' || k === 'Other' ? $('sIncome').closest('.field') : k === 'Exp' ? $('sRate').closest('.field') : null); if (f && f.closest('details')) f.closest('details').open = true;
       $('qErr').textContent = t(left.length === 1 ? 'set.miss1' : 'set.miss', {n: left.length}); if (f && f.offsetParent) f.scrollIntoView({block: 'center', behavior: 'smooth'});
       if (f && f.offsetParent) return;
     }
@@ -2839,6 +2913,7 @@
         if (s === 'retire'){ A.never = d.ch === 'never' && !A.never; A.stopped = d.ch === 'stopped' && !A.stopped; return A.stopped ? stepNext() : saveStep(); }
         if (s === 'later') A.laterK = d.ch;
         if (s === 'where'){ A.place = d.ch === 'one' ? '' : d.ch; if (d.ch === 'split') sp = null; }
+        if (s === 'other' && /^up/.test(d.ch)){ A.otherUp = d.ch === 'upYes'; A.otherAmt = parseFloat($('qAmt').value.replace(/[^0-9.]/g, '')) || ''; A.otherAge = parseFloat($('qAge').value.replace(/[^0-9.]/g, '')) || ''; return saveStep(); }
         if (s === 'other') A.other = d.ch;
         return saveStep();
       }

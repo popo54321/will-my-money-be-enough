@@ -64,6 +64,7 @@
     }
     // rounded guesses can contradict each other when there are many places: scale each row so every place keeps its own ups and downs
     L.forEach(r => { const n = Math.sqrt(r.reduce((s, v) => s + v * v, 0)); for (let j = 0; j < J; j++) r[j] /= n; });
+    // a year's draws for everyone, then the next year's: a longer table starts with the same draws as a shorter one
     const own = hold.map((h, i) => i ? normals(777001 + 7919 * i, PATHS * n) : null);
     const real = (1 - fees) / (1 + infl), d = Math.pow(1 + infl, -1 / 12), d12 = 1 / (1 + infl);
     const G = hold.map(() => new Float32Array(PATHS * n)), T = hold.map(() => new Float32Array(PATHS * n));
@@ -71,7 +72,7 @@
       const i = k * n + y, z0 = z[k * YEARS + y];
       for (let j = 0; j < J; j++){
         let x = L[j][0] * z0;
-        for (let m = 1; m <= j; m++) x += L[j][m] * own[m][i];
+        for (let m = 1; m <= j; m++) x += L[j][m] * own[m][y * PATHS + k];
         const a = (1 + hold[j].g) * Math.exp(hold[j].v * x) * real, g = Math.exp(Math.log(a) / 12);
         G[j][i] = a; T[j][i] = Math.abs(g - d) < 1e-7 ? 12 * Math.pow(d, 11) : (a - d12) / (g - d);
       }
@@ -107,7 +108,7 @@
     // from every place in proportion. Returns the total at retirement, or -1 - year if a cost couldn't be paid. see: called each year.
     // A place can stop getting money by itself: from an age (rule.k 'age', v years from now), once it's worth v ('amt', today's prices),
     // or once you own v units ('unit', price: what one costs now). Checked every birthday. to: the place that gets the money next, or -1.
-    const pots = new Float64Array(J || 1), add = new Float64Array(J || 1), price = new Float64Array(J || 1), offY = new Int32Array(J || 1);
+    const pots = new Float64Array(J || 1), add = new Float64Array(J || 1), addP = new Float64Array(J || 1), price = new Float64Array(J || 1), offY = new Int32Array(J || 1);
     const rules = !!hold && hold.some(h => h.rule);
     const net = 1 - p.fees, GT = M ? M.GT : null, pm = Float64Array.from(hold || [], h => h.pm || 0), hasRule = (hold || []).map(h => !!h.rule);
     function shares(y){
@@ -117,20 +118,24 @@
         if (r && offY[j] < 0 && (r.k === 'age' ? y >= r.v : r.k === 'amt' ? pots[j] >= r.v : pots[j] >= r.v * price[j])){ offY[j] = y; changed = true; }
       }
       if (!changed) return;
-      for (let j = 0; j < J; j++) add[j] = 0;
+      for (let j = 0; j < J; j++) add[j] = addP[j] = 0;
       for (let j = 0; j < J; j++){
         let t = j, hops = 0;
         while (t >= 0 && offY[t] >= 0 && hops++ < J) t = hold[t].to === undefined ? -1 : hold[t].to;
-        if (t >= 0 && offY[t] < 0) add[t] += hold[j].s;
+        if (t >= 0 && offY[t] < 0){ add[t] += hold[j].s; addP[t] += pm[j]; }
       }
     }
     function split(k, X, stop, see){
       const at = k * M.years, end = stop === undefined ? N : Math.min(stop, N);
       let tot = 0;
-      for (let j = 0; j < J; j++){ pots[j] = hold[j].a; tot += pots[j]; add[j] = hold[j].s; offY[j] = -1; price[j] = hold[j].rule ? hold[j].rule.price || 0 : 0; }
+      for (let j = 0; j < J; j++){ pots[j] = hold[j].a; tot += pots[j]; add[j] = hold[j].s; addP[j] = pm[j]; offY[j] = -1; price[j] = hold[j].rule ? hold[j].rule.price || 0 : 0; }
       for (let y = 0; y < N; y++){
         if (see) see(y, tot);
-        if (one[y] > 0) for (let j = 0; j < J; j++) pots[j] += one[y] * hold[j].s;
+        if (one[y] > 0){
+          // money coming in goes where new money goes by then
+          let A = 0; for (let j = 0; j < J; j++) A += add[j];
+          for (let j = 0; j < J; j++) pots[j] += one[y] * (A > 1e-9 ? add[j] / A : hold[j].s);
+        }
         else if (one[y] < 0){ if (tot + one[y] < 0) return -1 - y; const f = 1 + one[y] / tot; for (let j = 0; j < J; j++) pots[j] *= f; }
         tot = 0;
         if (rules) shares(y);
@@ -138,7 +143,7 @@
         for (let j = 0, i = (at + y) * J * 2; j < J; j++, i += 2){
           const g = GT[i];
           if (hasRule[j]) price[j] *= g / net;
-          tot += pots[j] = pots[j] * g + (uy === 0 ? 0 : (X * add[j] + (both ? pm[j] : 0)) * uy * GT[i + 1]);
+          tot += pots[j] = pots[j] * g + (uy === 0 ? 0 : (X * add[j] + (both ? addP[j] : 0)) * uy * GT[i + 1]);
         }
       }
       return tot;
@@ -188,12 +193,14 @@
     }
     // the share of futures that pass each age; 100 also needs the money to leave
     function run(X, stop){
-      const {out, atL} = outs(X, stop), n = {70: 0, 80: 0, 90: 0, 100: 0, never: 0};
+      const {out, atL} = outs(X, stop), n = {70: 0, 80: 0, 90: 0, 100: 0, never: 0, five: 0};
       for (let k = 0; k < PATHS; k++){
         const a = p.age + out[k];
         if (a >= 70) n[70]++; if (a >= 80) n[80]++; if (a >= 90) n[90]++;
         if (a >= 100 && atL[k] >= q.legacy - 1e-6) n[100]++;
-        if (out[k] === Infinity) n.never++;
+        if (out[k] === Infinity && atL[k] >= q.legacy - 1e-6) n.never++;
+        // at least five years after you stop work
+        if (out[k] >= N + 5) n.five++;
       }
       const s = out.slice().sort(), age = f => p.age + s[Math.floor(f * (PATHS - 1))];
       return {n, chance: n[100] / PATHS, bad: age(0.1), mid: age(0.5), good: age(0.9)};
@@ -222,6 +229,7 @@
       for (let y = 0; y < N; y++){ if (one[y] !== 0){ P += one[y]; if (P < 0) return -1; } P = P * A.G[k * nA + y] + (X + partner(y)) * u[y] * A.T[k * nA + y]; }
       return P;
     }
+    const inflow = Array.from(one).slice(0, N).some(v => v > 0);
     const outflow = Array.from(one).slice(0, N).some(v => v < 0);
     // the chance to last to an age for one amount, from the first n futures
     const share = (X, n, to) => { const need = needAt(true, to || 100, n); let g = 0; for (let k = 0; k < n; k++) if (atEnd(k, X) >= need[k]) g++; return g / n; };
@@ -291,7 +299,7 @@
     function stops(X){
       // what each future needs at retirement when the partner has stopped too
       const need = needAt(false, 100), good = new Float64Array(N + 1);
-      if (hold && !outflow){
+      if (hold && !outflow && !(rules && inflow)){
         // one pass forwards: what's there at each birthday, times what it grows by from then on
         const after = new Float64Array((N + 1) * J), gain = new Float64Array((N + 1) * J);
         for (let k = 0; k < PATHS; k++){

@@ -21,7 +21,7 @@ No build step. Serve the folder with `npm start`, or host it anywhere static (Gi
 npm install                      # first time only
 npx playwright install chromium  # first time only, for the browser test
 npm run check                    # every text the page uses exists
-npm test                         # the check, the maths, and sixteen walks through the page
+npm test                         # the check, the maths, and eighteen walks through the page
 ```
 
 ## Files
@@ -59,4 +59,4 @@ Everything stays in the user's browser (`localStorage`). Nothing is sent anywher
 - **Not in Money Tracking yet.** `scripts/sync_retire.py` there needs updating for this layout first. The app’s “Use Investments & wealth” button copies every holding; it should let people pick which ones are for retirement.
 - **Older iPhones** may clear a website’s data after about a week unused; adding it to the home screen avoids that.
 - **Share inside claude.ai** is blocked by the viewer, so only the save buttons show there.
-- **Sources marked secondary** in `js/places.js` (SimianX) are worth replacing with official ones.
+- The figures for Thai shares come from a newspaper report of the stock exchange’s research; replace them with an official source when there is one.
