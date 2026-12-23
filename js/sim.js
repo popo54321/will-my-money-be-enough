@@ -161,7 +161,8 @@
     }
 
     // Every future for one amount: the year (from today) its money runs out, or Infinity. fan: also keep each year's pot.
-    function outs(X, stop, fan){
+    function outs(X, stop, fan, count){
+      const PATHS = count || 10000;
       const out = new Float64Array(PATHS), atL = new Float64Array(PATHS), early = stop !== undefined && stop < N;
       for (let k = 0; k < PATHS; k++){
         let P = q.start, o = Infinity;
@@ -339,7 +340,16 @@
       }
       return r;
     }
-    return {rules, share, near, parts: hold ? parts : null, run, amount, chanceAt, stops, fan, required};
+    // the savings at each age up to 100, for the graph: a bad run, the middle and a good run, from some of the futures
+    function curve(X, count){
+      const K = count || 4000, n = at100 + 1, f = {n, v: new Float32Array(K * n)}, col = new Float32Array(K), {atL} = outs(X, undefined, f, K), r = {bad: [], mid: [], good: []};
+      for (let y = 0; y < n; y++){
+        for (let k = 0; k < K; k++) col[k] = y === at100 ? atL[k] : f.v[k * n + y];
+        col.sort(); r.bad.push(col[Math.floor(0.1 * (K - 1))]); r.mid.push(col[Math.floor(0.5 * (K - 1))]); r.good.push(col[Math.floor(0.9 * (K - 1))]);
+      }
+      return r;
+    }
+    return {rules, share, near, curve, parts: hold ? parts : null, run, amount, chanceAt, stops, fan, required};
   }
   window.MMA.sim = {PATHS, open};
 })();

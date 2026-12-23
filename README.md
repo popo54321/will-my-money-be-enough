@@ -21,7 +21,7 @@ No build step. Serve the folder with `npm start`, or host it anywhere static (Gi
 npm install                      # first time only
 npx playwright install chromium  # first time only, for the browser test
 npm run check                    # every text the page uses exists
-npm test                         # the check, the maths, and nineteen walks through the page
+npm test                         # the check, the maths, and twenty walks through the page
 ```
 
 ## Files

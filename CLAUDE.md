@@ -6,7 +6,7 @@
 A static, no-build web app: plain HTML, CSS and JavaScript. Read `README.md` first.
 
 ## Commands
-- `npm run check`: every text key the page uses exists. `npm test`: that, the maths against slow month-by-month sums, and nineteen walks through the page.
+- `npm run check`: every text key the page uses exists. `npm test`: that, the maths against slow month-by-month sums, and twenty walks through the page.
 
 ## The owner’s decisions
 - **All 30 levels, adventurers, quests, themes and their names stay.** Layout may change; features may not disappear.
@@ -15,6 +15,7 @@ A static, no-build web app: plain HTML, CSS and JavaScript. Read `README.md` fir
 - **Already stopped:** the money grows like the place it’s in now (`here`), and nobody is told to work, save more or stop later.
 - **Saved plans:** `gv` marks which growth guesses a plan was saved with. Raise `GUESSES` when the guesses change; plans are updated once and typed numbers are never touched after that.
 - **A partner whose money grows differently** is a second lot of money in the test; use `vary()` and `amountFor()` for any change, never the old blended rate.
+- **The savings graph** on My plan (`graph()`, `S.curve()`): middle line and a bad-to-good shade, in today’s prices, with the steps under it and “How much is enough” and “When can I stop” next to it. Its numbers come from 4,000 of the futures, 1,000 while trying a change.
 - **Growth rates** show as X.XX% (`pctG()`), chances as XX.X% (`pc()`).
 - **Fees:** blank means each place’s typical fund fee (`feeAuto`), a typed one (0 too) replaces them all. Tax is only a reminder.
 - **Speed:** a plan with stop rules is the slowest case. Get amounts from `required()` (every chance at once), never by searching with `run()`, and recalculate only after a pause in typing.

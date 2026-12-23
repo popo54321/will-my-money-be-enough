@@ -709,7 +709,7 @@ MMA.i18n.en = {
   'wy.try': 'Try',
   'wy.work': 'Stop work at {a}, not {b}',
   'wy.to': 'covers {y}',
-  'wy.100': 'could last to 100 and beyond',
+  'wy.100': '{c} chance to last to 100',
   'wy.more': 'Add {x} more a month',
   'wy.mth': '{n} more months covered',
   'wy.mth1': '1 more month covered',
@@ -1050,7 +1050,7 @@ MMA.i18n.en = {
   // earning more
   'er.h': 'What if I earned more?', 'er.s': 'You may already have cut what you can. More pay can take time to find, but it helps if you save the extra.', 'er.row': 'Earn {x} more a month', 'er.ideas': 'How?',
   'er.save': 'If you save all of it:', 'er.net': 'After making your month balance, {x} is left to save:', 'er.short': 'Use it for the month first: you’re {x} short.', 'er.debt': 'Put it on your expensive debt first. After that, save it.',
-  'er.need': 'To be likely to last to {a}, you’d need to earn about {x} more a month and save it.', 'er.far': 'Even three times your pay wouldn’t reach the next step by itself. Mix it with a pension or stopping work later.',
+  'er.need': 'For a 75% chance to last to {a}, you’d need to earn about {x} more a month and save it.', 'er.far': 'Even three times your pay wouldn’t reach the next step by itself. Mix it with a pension or stopping work later.',
   'er.how': 'Ways to earn more', 'er.i1': 'Ask for a raise, or look for a better-paid job. Check you get at least the legal minimum too.', 'er.i2': 'Learn one skill that pays more in your line of work.', 'er.i3': 'Take extra shifts or side work, if your health and family allow it.', 'er.i4': 'When your pay goes up, raise what you save on the same day, before you get used to the extra.',
   'er.scam': 'If someone asks you to pay first for a way to earn more, it’s very likely a scam.', 'sq.earn': 'Find one way to earn more', 'sq.earn.s': 'See what a raise or side work would change',
   // land or a business
@@ -1083,4 +1083,8 @@ MMA.i18n.en = {
   'qe.up': 'Say whether it goes up when prices rise.',
   'bs2.luck': 'The chance looks higher only because Bitcoin swings so much: a few futures go very well.', 'bs2.luck2': 'In most of them the money still runs out before 100.', 'bs2.lose': 'Don’t put in money you can’t afford to lose.', 'bs2.own': 'Your plan now gets there more often: {a}, against {b}.',
   'as.feeT': 'Your fee of {f} a year is taken off.', 'as.feeOwn': 'No fee is counted for your own rate.', 'as.tax': 'Tax isn’t counted, so add it if you pay any.', 'as.taxT': 'Your tax of {x} on what you take out is counted.', 'as.addTax': 'Fees and tax', 'sp.g.f': 'A middle guess, before inflation and a typical {f} fund fee. Type your own if you like.',
+  // the savings graph
+  'gr.h': 'Your savings by age', 'gr.mid': 'middle', 'gr.band': 'bad to good run', 'gr.work': 'Stop work at {a}: {x}', 'gr.workK': 'May stop at {a}: {x}', 'gr.stop': 'Could stop adding at {a}', 'gr.stop0': 'Could stop adding now', 'gr.out': 'Runs out at about {a}',
+  'gr.tap': 'In today’s prices. Tap the graph to see any age.', 'gr.at': 'At {a}: about {m}. Bad run {l}, good run {h}.',
+  'gr.now': 'now, {a}',
 };
