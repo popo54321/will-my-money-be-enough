@@ -23,6 +23,8 @@ const setup = async (g, a = {}) => {
   a = Object.assign({ age: '30', stop: '60', now: '1900', later: 'less', saved: '10000', place: 'world', add: '1500' }, a);
   await next(g); await g.fill('#qIn', a.age); await next(g); await g.fill('#qIn', a.stop); await next(g); await g.fill('#qIn', a.now); await next(g); await g.click(`[data-ch=${a.later}]`); await next(g);
   await g.fill('#qIn', a.saved); await next(g); await g.click(`.setup [data-pl=${a.place}]`); await next(g); await g.fill('#qIn', a.add); await next(g); await g.click('[data-ch=no]'); await next(g);
+  // straight on to the last three pages; most walks leave them for later
+  if (!(await g.locator('#sIncome').isVisible())) g.fail('the first questions don’t go straight on to the last pages'); if (a.all) return; await g.click('#setX');
   await g.until(() => document.getElementById('setup').hidden && document.querySelector('.ansh'));
 };
 const chips = async (g, o) => { for (const [k, v] of Object.entries(o)) await g.click(`.chips[data-for=${k}] [data-v=${v}]`); };
@@ -71,8 +73,20 @@ const walks = {
     await g.click('#strip .langbtn'); await g.waitForTimeout(1200); if (await g.locator('#pageQ').isHidden()) g.fail('changing language left the page'); await g.click('#tabPlan'); if (pctOf(await g.text('.chance')) !== c) g.fail('the chance changed with the language');
     await g.click('#jBtn'); if (!/My plan/.test(await g.text('#sheetIn'))) g.fail('the plan’s own name stayed in Thai'); await g.click('#sheetX');
     await g.click('#strip .langbtn'); await g.waitForTimeout(1200);
-    await g.click('#carryOn'); await g.fill('#sIncome', '5,000'); await g.fill('#sCash', '20,000'); await g.waitForTimeout(100); await g.click('#setGo'); await chips(g, LIFE); await g.click('#setup .langbtn'); await g.waitForTimeout(1000); if (!/Set 2/.test(await g.text('#setup'))) g.fail('changing language left the second set'); await g.click('#setup .langbtn'); await g.waitForTimeout(1000);
+    await g.click('#carryOn'); await g.fill('#sIncome', '5,000'); await g.fill('#sCash', '20,000'); await g.waitForTimeout(100); await g.click('#setGo'); await chips(g, LIFE); await g.click('#setup .langbtn'); await g.waitForTimeout(1000); if (!/Page 2/.test(await g.text('#setup'))) g.fail('changing language left the second set'); await g.click('#setup .langbtn'); await g.waitForTimeout(1000);
     await g.click('#setGo'); await chips(g, INS); await g.click('#setGo'); await g.clean('reveal in Thai'); await eng('reveal'); await g.click('#rvQ'); await g.waitForTimeout(1500); await g.clean('all quests in Thai'); await eng('all quests');
+  },
+  async 'one test, start to answer'() {
+    const g = await open('one test, start to answer'); if (!/11 short pages/.test(await g.text('#setup'))) g.fail('the first page should say how long it is'); await setup(g, { all: true });
+    if (!/9 of 11/.test(await g.text('.prog'))) g.fail('the pages should count on: ' + await g.text('.prog')); if (await g.locator('#sSpend').isVisible()) g.fail('spending was asked twice');
+    await g.fill('#sIncome', '5,000'); await g.fill('#sCash', '20,000');
+    // back to the eighth question and on again keeps both
+    await g.click('#setB'); if (!/8 of 11/.test(await g.text('.prog'))) g.fail('back doesn’t go to question 8'); await next(g); if (await g.inputValue('#sIncome') !== '5,000' || await g.inputValue('#sCash') !== '20,000') g.fail('going back lost the pay or cash');
+    await g.click('#setGo'); await g.reload(); await g.waitForTimeout(600); if (!/10 of 11/.test(await g.text('.prog'))) g.fail('closing the page halfway lost the place');
+    await chips(g, LIFE); await g.click('#setGo'); await chips(g, INS); await g.click('#setGo'); await g.until(() => document.getElementById('rvP')); await g.clean('who am I');
+    if (await g.locator('.jrow').count()) g.fail('unexpected list'); await g.click('#rvP'); await g.until(() => document.querySelector('.chance')); if (await g.locator('#carryOn').count()) g.fail('there’s still something left to answer'); await g.reload(); await g.waitForTimeout(500); if (await g.locator('#setup').isVisible()) g.fail('someone who finished was asked again');
+    if (await g.evaluate(() => JSON.parse(localStorage['paying-in-journeys-v1']).list.length) !== 1) g.fail('one test should make one plan');
+    await g.click('#tabQ'); await g.waitForTimeout(600); if (/quest|mission/i.test(await g.text('#pageQ'))) g.fail('“quest” is still on the page');
   },
   async 'a Thai phone'() {
     const g = await open('a Thai phone', '', () => Object.defineProperty(navigator, 'language', { get: () => 'th-TH' })), lang = () => g.evaluate(() => document.documentElement.lang);
@@ -128,7 +142,7 @@ const walks = {
   },
   async 'retired, no pay'() {
     const g = await open('retired, no pay'); await next(g); await g.fill('#qIn', '70'); await next(g); await g.click('[data-ch=stopped]'); await g.waitForTimeout(60); await g.fill('#qIn', '28000'); await next(g); await g.click('[data-ch=same]'); await next(g); await g.fill('#qIn', '2200000'); await next(g); await g.click('.setup [data-pl=mix]'); await next(g);
-    if (!/other money/.test(await g.text('#qH'))) g.fail('someone who has stopped was asked what they add'); await g.click('[data-ch=yes]'); await g.fill('#qAmt', '9000'); await g.fill('#qAge', '65'); await next(g); if (!(await g.text('#qErr'))) g.fail('a pension went in without saying whether it rises'); await g.click('[data-ch=upYes]'); await g.waitForTimeout(60); if (await g.inputValue('#qAmt') !== '9,000') g.fail('the pension amount was lost'); await next(g); await g.waitForTimeout(700); await g.clean('retired plan');
+    if (!/other money/.test(await g.text('#qH'))) g.fail('someone who has stopped was asked what they add'); await g.click('[data-ch=yes]'); await g.fill('#qAmt', '9000'); await g.fill('#qAge', '65'); await next(g); if (!(await g.text('#qErr'))) g.fail('a pension went in without saying whether it rises'); await g.click('[data-ch=upYes]'); await g.waitForTimeout(60); if (await g.inputValue('#qAmt') !== '9,000') g.fail('the pension amount was lost'); await next(g); await g.click('#setX'); await g.waitForTimeout(700); await g.clean('retired plan');
     if (!/Stopped/.test(await g.text('#tiles'))) g.fail('the plan doesn’t say they’ve stopped'); if (/Stop work at|more a month/.test(await g.text('#pagePlan'))) g.fail('a retired person was told to work longer or add more');
     await g.click('#carryOn'); await g.fill('#sIncome', '0'); await g.fill('#sCash', '300,000'); await g.waitForTimeout(100); await g.click('#setGo'); if (await g.locator('.chips[data-for=sJob]').isVisible()) g.fail('someone who has stopped was asked about their job'); { const { sJob, ...rest } = LIFE; await chips(g, { ...rest, sHouse: 'own' }); } await g.click('#setGo'); { const { sIncomeIns, ...rest } = INS; await chips(g, { ...rest, sHomeIns: 'yes' }); } await g.click('#setGo'); await g.waitForTimeout(200);
     if (!/Level \d+/.test(await g.text('#setup'))) g.fail('no pay should not stop anyone meeting their adventurer'); await g.click('#rvQ'); await g.waitForTimeout(900); await g.clean('retired quests'); if (/Invest [\d,]+ a month|In crisis/.test(await g.text('#pageQ'))) g.fail('a retired person got a working person’s advice');
@@ -168,8 +182,8 @@ const walks = {
   },
   async 'no plan to stop working'() {
     const g = await open('no plan to stop working'), begin = async () => { await next(g); await g.fill('#qIn', '45'); await next(g); await g.click('[data-ch=never]'); await g.waitForTimeout(60); if (!/no longer be able to work/.test(await g.text('#qH'))) g.fail('not asked when they may have to stop'); await next(g); if (!(await g.text('#qErr'))) g.fail('went on without that age'); await g.fill('#qIn', '72'); await next(g); await g.fill('#qIn', '40000'); await next(g); await g.click('[data-ch=same]'); await next(g); };
-    const quiz = async () => { await g.click('#carryOn'); await g.fill('#sIncome', '150,000'); await g.fill('#sCash', '600,000'); await g.waitForTimeout(100); await g.click('#setGo'); await chips(g, LIFE); await g.click('#setGo'); await chips(g, INS); await g.click('#setGo'); await g.waitForTimeout(200); return +/Level (\d+)/.exec(await g.text('#setup'))[1]; };
-    await begin(); await g.fill('#qIn', '9000000'); await next(g); await g.click('.setup [data-pl=world]'); await next(g); await g.fill('#qIn', '50000'); await next(g); await g.click('[data-ch=no]'); await next(g); await g.until(() => document.querySelector('.ansh'));
+    const quiz = async () => { if (!(await g.locator('#sIncome').isVisible())) await g.click('#carryOn'); await g.fill('#sIncome', '150,000'); await g.fill('#sCash', '600,000'); await g.waitForTimeout(100); await g.click('#setGo'); await chips(g, LIFE); await g.click('#setGo'); await chips(g, INS); await g.click('#setGo'); await g.until(() => document.getElementById('rvP')); return +/Level (\d+)/.exec(await g.text('#setup'))[1]; };
+    await begin(); await g.fill('#qIn', '9000000'); await next(g); await g.click('.setup [data-pl=world]'); await next(g); await g.fill('#qIn', '50000'); await next(g); await g.click('[data-ch=no]'); await next(g); await g.click('#setX'); await g.until(() => document.querySelector('.ansh'));
     if (!/Likely to last/.test(await g.text('.ansh')) || !/I may stop at\s+72/.test(await g.text('#tiles'))) g.fail('the plan isn’t tested from 72'); await g.clean('plan'); const lv = await quiz(); if (lv < 20) g.fail('someone with plenty who loves working got level ' + lv); await g.click('#rvQ'); await g.waitForTimeout(700); await g.clean('quests'); if (!/keep earning past that age/.test(await g.text('#pageQ'))) g.fail('nothing about earning for longer');
     await g.click('#tabPlan'); await g.click('[data-ed=retire]'); await g.fill('#edNum', '75'); await g.waitForTimeout(400); await g.click('#edUse'); await g.waitForTimeout(400); if (await g.inputValue('#lastWork') !== '75') g.fail('changing the age didn’t stick');
     // plans saved before the question existed are asked for the age, not marked down
