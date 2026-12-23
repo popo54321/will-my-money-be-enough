@@ -4,7 +4,7 @@ A friendly, gamified money planner for a phone. Eight quick questions give a fir
 
 - **My plan:** your numbers in boxes you tap to change, the chance your money lasts to 100, checks at 70, 80, 90, 100 and “never runs out”, and three ways to a better chance. Trying a change never touches the plan until you keep it.
 - **My details:** everything else, such as a pension, big costs, a partner, debts, home, insurance, growth, fees and settings.
-- **Quests:** your adventurer, both ladders, the next quest and why you’re at this level.
+- **My level:** your adventurer, both ladders, what to do next and why you’re at this level.
 - **Where the money is:** 14 ready choices from bank savings to Bitcoin, your own percentage, or as many places as you like, each with its own amount, monthly top-up and rule for when to stop adding.
 - **A weak plan** gets a different first page: how many years are covered so far, the next step, and small things that help.
 - **Journeys:** several named plans, kept on the phone, with a copy you can save and load. Six themes; Finance is the usual look.
