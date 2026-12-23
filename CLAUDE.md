@@ -6,7 +6,7 @@
 A static, no-build web app: plain HTML, CSS and JavaScript. Read `README.md` first.
 
 ## Commands
-- `npm run check`: every text key the page uses exists. `npm test`: that, the maths against slow month-by-month sums, and nine walks through the page.
+- `npm run check`: every text key the page uses exists. `npm test`: that, the maths against slow month-by-month sums, and thirteen walks through the page.
 
 ## The owner’s decisions
 - **All 30 levels, adventurers, quests, themes and their names stay.** Layout may change; features may not disappear.
@@ -16,9 +16,10 @@ A static, no-build web app: plain HTML, CSS and JavaScript. Read `README.md` fir
 - **People who finished are never asked again.** Numbers saved by the old version count as finished.
 - **A weak plan (under 50%) is encouraged, not graded:** years covered first, real chance still visible, never “save double” first.
 - **Each level says three separate things:** a fun line per theme (`themes/lines.js`, never about money), one encouraging line per level (`mv.*`, never a claim about someone’s money), and their real numbers (`realLine()`). Names and pictures stay.
-- **What comes first:** a month that doesn’t balance, then dear debt (`firstThing()`), then adding more. Never ask for more than someone has spare, and never tell a retired person to work or save more.
+- **What comes first:** a month that doesn’t balance, then expensive debt (`firstThing()`), then earning more and saving the extra (`openEarn()`; it leads with 10 or more years of work ahead, otherwise working longer does), then adding more. Never ask for more than someone has spare, and never tell a retired person to work or save more.
 - **Classic is the Financial theme;** the original look was removed at the owner’s request.
 - **Large text:** `measure()` sets `html.big`; everything then stacks.
+- **Wording:** plain British English, short and specific, no sayings, no praise that isn’t earned. Say savings, add and stop work (not pot, invest, retire).
 - **Places:** never use past returns as the guess, never rank them, never suggest switching in a quest. Bitcoin: no typical growth.
 - British, plain English. Every visible text goes through `t('key')` in `js/i18n/en.js`. No jargon (“pot”, “today’s prices” need a plain hint).
 

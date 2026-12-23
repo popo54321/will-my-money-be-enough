@@ -1068,7 +1068,7 @@
           const to = RANKS[rankOf(rl + 1, hl)];
           let text;
           const want = rl === 1 ? R.payL : (lastQuest && lastQuest.res.X) || 0, far = p.stopped || want === null || (c.left !== null && want - p.X > Math.max(0, c.left));
-          if (far && (rl === 1 || want)) text = t(p.stopped ? 'quest.retS' : 'quest.far');
+          if (far && (rl === 1 || want)) text = t(p.stopped ? 'quest.retS' : (p.retire - p.age >= 10 ? 'quest.far' : 'quest.farS'));
           else if (rl === 1) text = R.payL === null ? t('quest.ret1.imp', {L}) : join([t('quest.ret1', {x: money(R.payL), now: money(p.X), L}), overPay(p, R.payL)]);
           else if (lastQuest === undefined) text = t('busy');
           else if (!lastQuest || lastQuest.res.impossible) text = t('quest.retImp');
@@ -1425,6 +1425,8 @@
     // gap: what's left before investing; short there is a crisis, short only because of investing is important
     const living = p.stopped || (pays === 0 && p.start > 0);
     const gap = (I !== null && S !== null) ? (living ? Math.max(0, I - S - DP) : I - S - DP) : null, left = gap === null ? null : gap - X;
+    // a month that runs short or expensive debt comes before any target for later
+    const waits = !living && ((left !== null && left < 0) || (Math.max(0, D - M) > 0 && (rate >= 10 || rate / 100 > p.growth)));
     if (left === null) miss('Left', t('m.left.na'));
     else if (living && I - S - DP < 0) today.push(setCheck('Left', p.start + C >= (S + DP - I) * 60 ? 'good' : 'ok', t('m.left.living', {x: money(S + DP - I)})));
     else if (gap < 0) today.push(setCheck('Left', 'bad', t('m.left.crisis', {x: money(-gap)}), true, 3));
@@ -1438,7 +1440,7 @@
     }
     else {
       const r = X / I;
-      today.push(setCheck('Rate', r >= 0.15 ? 'good' : (r >= 0.10 ? 'ok' : 'bad'), t('m.rate.t', {p: pct(r)})));
+      today.push(setCheck('Rate', r >= 0.15 ? 'good' : (r >= 0.10 ? 'ok' : 'bad'), t(waits ? 'm.rate.wait' : 'm.rate.t', {p: pct(r)})));
       if (DP <= 0) today.push(setCheck('Debt', 'good', t('m.debt.none')));
       else { const d = DP / I; today.push(setCheck('Debt', d < 0.25 ? 'good' : (d <= 0.36 ? 'ok' : 'bad'), join([t('m.debt.t', {p: pct(d)}), d > 0.5 ? t('m.debt.u') : '']), true, d > 0.5 ? 3 : 2)); }
     }
@@ -1461,11 +1463,11 @@
     // ---- today vs tomorrow ----
     if (p.noRetire) setCheck('Fit', 'na', '', false);
     else if (!goal) miss('Fit', t('fut.noGoal.t'));
-    else if (R.payL === null) today.push(setCheck('Fit', 'bad', t('l.fit.imp')));
+    else if (R.payL === null) today.push(setCheck('Fit', 'bad', t(waits ? 'l.fit.wait' : 'l.fit.imp')));
     else if (steadyOk && lastChance !== null && lastChance < PASS) today.push(setCheck('Fit', 'ok', t('l.fit.near')));
     else if (steadyOk) today.push(setCheck('Fit', 'good', left !== null && left > 0 ? t('l.fit.onSpare', {l: money(left)}) : t('l.fit.on')));
     else if (left === null) miss('Fit', t('l.fit.na'));
-    else { const e = R.payL - p.X; today.push(setCheck('Fit', left >= e ? 'good' : 'bad', t(left >= e ? 'l.fit.yes' : 'l.fit.no', {e: money(e), l: money(Math.max(0, left))}))); }
+    else { const e = R.payL - p.X; today.push(setCheck('Fit', left >= e ? 'good' : 'bad', t(waits ? 'l.fit.wait' : (left >= e ? 'l.fit.yes' : 'l.fit.no'), {e: money(e), l: money(Math.max(0, left))}))); }
     const house = raw.sHouse || '';
     if (p.noRetire) setCheck('Sp', 'na', '', false);
     else if (!(p.spend > 0) || S === null || S <= 0) miss('Sp', t('l.sp.na'));
@@ -1992,7 +1994,7 @@
     W.hidden = true;
     if (state.p.noRetire && !tr){ el.innerHTML = '<h2 class="ansh">' + esc(t('fut.never.h')) + '</h2><p>' + esc(t('never.note')) + '</p>'; return; }
     if (!st){ el.innerHTML = '<h2 class="ansh">' + esc(t('ans.none.h')) + '</h2><p>' + esc(t('ans.none')) + '</p><button type="button" class="bigbtn" data-ed="spend">' + esc(t('ans.none.b')) + '</button>'; return; }
-    const sure = '<p class="sm">' + (p.hold ? esc(t('as.split', {b: pct(p.growthR)})) : esc(t('as.grow', {a: pct(p.growth), b: pct(p.growthR)}))) + ' <button type="button" class="linkbtn" data-ed="place">' + esc(t('change')) + '</button></p>' + placeWarn(p) +
+    const sure = '<p class="sm">' + (p.hold ? esc(t('as.split', {b: pct(p.growthR)})) : esc(t(p.growth === p.growthR ? 'as.grow1' : (place((trial.place ? trial.place.raw : readRaw()).place) ? 'as.growC' : 'as.grow'), {a: pct(p.growth), b: pct(p.growthR)}))) + ' <button type="button" class="linkbtn" data-ed="place">' + esc(t('change')) + '</button></p>' + placeWarn(p) +
       '<button type="button" class="row1" data-pane="pSure"><span>' + esc(t('sure.h')) + '</span><small>›</small></button>';
     const badly = st.bad < 100 ? t('ans.bad', {a: ageOut(st.bad)}) : t('ans.badOk');
     if (weak()){
@@ -2000,7 +2002,7 @@
       const next = [70, 80, 90, 100].find(a => a > p.retire && st.n[a] / 10000 < PASS);
       const passed = [70, 80, 90, 100].filter(a => a > p.retire && st.n[a] / 10000 >= PASS), end = !next ? 100 : (mid >= next && next < 100 ? next + 10 : next);
       const w = clamp((mid - p.retire) / (end - p.retire), 0.02, 1) * 100;
-      el.innerHTML = '<h2 class="ansh">' + esc(tr ? t('wk.try', {a: isFinite(st.mid) ? ageOut(st.mid) : '100+'}) : t(p.X > 0 || p.start > 0 ? 'wk.h' : 'wk.h0')) + '</h2>' + (tr || p.stopped ? '' : '<p class="sm">' + esc(t('wk.many')) + '</p>') +
+      el.innerHTML = '<h2 class="ansh">' + esc(tr ? t('wk.try', {a: isFinite(st.mid) ? ageOut(st.mid) : '100+'}) : t(p.start > 0 ? 'wk.h' : 'wk.h0')) + '</h2>' + (tr || p.stopped || firstThing() ? '' : '<p class="sm">' + esc(t('wk.many')) + '</p>') +
         '<p>' + (tr ? esc(t(yrs > m0 + 0.2 ? 'wk.up' : 'wk.same', {y: yearsTxt(yrs), z: yearsTxt(m0)})) : esc(t(p.stopped ? 'wk.soS' : 'wk.so', {y: yearsTxt(yrs), r: p.retire}) + (p.incomes.length ? ' ' + t('wk.pen', {x: money(p.incomes.reduce((a, x) => a + (x.to === null || x.to > st.mid ? x.amt : 0), 0)), y: money(p.spend)}) : ''))) + '</p>' +
         '<div class="yrs"><b style="width:' + w + '%"></b><span class="me" style="left:' + clamp(w, 6, 94) + '%">' + ic(n, '') + '</span><span style="left:0" class="l">' + p.retire + '</span>' +
         passed.map(a => '<span style="left:' + ((a - p.retire) / (end - p.retire) * 100) + '%">' + a + ' ✓</span>').join('') + (end !== next && next ? '<span style="left:' + ((next - p.retire) / (end - p.retire) * 100) + '%">' + next + '</span>' : '') + (passed.includes(end) ? '' : '<span class="r" style="left:100%">' + end + '</span>') + '</div>' +
@@ -2026,24 +2028,24 @@
     // Bitcoin's middle result hides its size, so count what goes in as well as what it's expected to become
     const btc = raw.place === 'btc' ? 1 : (p.parts && p.shares ? Math.max(...p.shares.filter(x => x.id === 'btc').map(x => Math.max(x.w, x.now)), (() => { const M = p.parts.reduce((s, h) => s + (+h.m || 0), 0); return M > 0 ? p.parts.filter(h => h.p === 'btc').reduce((s, h) => s + (+h.m || 0), 0) / M : 0; })()) : 0);
     if (raw.place !== 'split' && !place(raw.place) && p.growth > 0.08) return '<p class="flag">' + esc(t('pl.fast')) + '</p>';
-    return btc > 0.5 ? '<p class="flag">' + esc(t('pl.btc.w')) + (raw.place === 'btc' && !trial.place ? ' <button type="button" class="linkbtn" data-pane="compare">' + esc(t('bs2.see')) + '</button>' : '') + '</p>' : (raw.place === 'bank' || raw.place === 'deposit' || raw.place === 'mmf' ? '<p class="sm">' + esc(t('pl.bank.w')) + '</p>' : '');
+    return btc > 0.5 ? '<p class="flag">' + esc(t('pl.btc.w')) + (raw.place === 'btc' && !trial.place ? ' <button type="button" class="linkbtn" data-pane="compare">' + esc(t('bs2.see')) + '</button>' : '') + '</p>' : (raw.place === 'gold' ? '<p class="flag">' + esc(t('pl.gold.w')) + '</p>' : raw.place === 'bank' || raw.place === 'deposit' || raw.place === 'mmf' ? '<p class="sm">' + esc(join([t('pl.bank.w'), raw.place === 'mmf' ? '' : t('pl.bank.p')])) + '</p>' : '');
   }
   /* ---------- earning more: cutting back has a floor, earning doesn't ---------- */
   // e more a month in take-home pay, all of it saved once the month balances. null while dear debt should take it first.
   function earnTry(e){
     const x = sum0, short = x && x.left !== null && x.left < 0 ? -x.left : 0, net = e - short;
-    if (x && x.dear) return {net, debt: true};
     if (net <= 0) return {net, short};
+    if (x && x.dear) return {net, short, debt: true};
     return {net, short, tl: Object.assign({X: state.p.X + net}, g0('pay') > 0 ? {pay: g0('pay') + e} : {})};
   }
   const earnSteps = p => { const b = g0('pay') || g0('sSpend') || p.spend; return [0.1, 0.25, 0.5].map(k => tidy(b * k)).filter((v, i, a) => v > 0 && a.indexOf(v) === i); };
   const canEarn = p => !p.stopped && !p.noRetire && p.retire > p.age;
   function earnRow(e){
     const r = earnTry(e), p = state.p;
-    if (r.debt) return [t('er.row', {x: money(e)}), t('er.debt'), null];
+    if (r.debt) return [t('er.row', {x: money(e)}), t(r.short ? 'er.debt2' : 'er.debt'), null];
     if (!r.tl) return [t('er.row', {x: money(e)}), t('er.short', {x: money(r.short)}), null];
     const st = S0.run(r.tl.X);
-    return [t('er.row', {x: money(e)}), join([r.short ? t('er.net', {x: money(r.net)}) : t('er.save'), isFinite(st.mid) && st.mid < 100 ? t('wy.to', {a: ageOut(st.mid), y: yearsTxt(st.mid - p.retire)}) : t('wy.100')]), r.tl, st.mid - st0.mid];
+    return [t('er.row', {x: money(e)}), join([r.short ? t('er.net', {x: money(r.net)}) : t('er.save'), isFinite(st.mid) && st.mid < 100 ? t('wy.to', {y: yearsTxt(st.mid - p.retire)}) : t('wy.100')]), r.tl, st.mid - st0.mid];
   }
   // the smallest extra saving that makes it likely to last to age a
   function earnNeed(a){
@@ -2070,7 +2072,7 @@
   // what has to be sorted before adding more to savings: a month that doesn't balance, or debt that costs more than savings grow
   function firstThing(){
     const x = sum0; if (!x || x.I === null || x.S === null) return null;
-    if (x.left !== null && x.left < 0) return {k: 'fMonth', h: t('ft.month'), s: t('ft.month.s', {x: money(-x.left)})};
+    if (x.left !== null && x.left < 0) return {k: 'fMonth', h: t('ft.month'), s: join([t('ft.month.s', {x: money(-x.left)}), state.p.X > 0 ? (x.gap >= 0 ? t('ft.month.p', {m: money(-x.left)}) : t('ft.month.q', {m: money(state.p.X), y: money(-x.gap)})) : '', x.I > 0 && x.DP / x.I > 1 / 3 ? t('ft.month.r') : ''])};
     if (x.dear) return {k: 'fDebt', h: t('ft.debt', {r: pct(x.dear / 100)}), s: t(x.grows ? 'ft.grow.s' : 'ft.debt.s')};
     return null;
   }
@@ -2084,13 +2086,13 @@
       const mine = token;
       setTimeout(() => {
         if (mine !== token) return;
-        const rows = [], last = (st, r) => isFinite(st.mid) && st.mid < 100 ? t('wy.to', {a: ageOut(st.mid), y: yearsTxt(st.mid - r)}) : t('wy.100');
-        const less = tidy(p.spend * 0.9); if (less > 0 && less < p.spend){ const q = vary(p, {spend: less}); rows.push([t('wy.less', {x: money(less), y: money(p.spend)}), last(market(q).run(q.X), p.retire), {spend: less}]); }
-        if (!p.stopped) [5, 7].forEach(d => { const a = p.retire + d; if (a <= 75 && a < GOAL - 5){ const q = vary(p, {retire: a}); rows.push([t('wy.work', {a, b: p.retire}), last(market(q).run(q.X), a), {retire: a}]); } });
+        const rows = [], last = (st, r) => isFinite(st.mid) && st.mid < 100 ? t('wy.to', {y: yearsTxt(st.mid - r)}) : t('wy.100');
+        const less = tidy(p.spend * 0.9); if (less > 0 && less < p.spend){ const q = vary(p, {spend: less}); rows.push([t('wy.less', {x: money(less), y: money(p.spend)}), last(market(q).run(q.X), p.retire), {spend: less}]); if (rows[0][1] === last(st0, p.retire)) rows.pop(); }
+        if (!p.stopped) [5, 7].forEach(d => { const a = p.retire + d; if (a <= 75 && a < GOAL - 5){ const q = vary(p, {retire: a}); rows.push([t('wy.work', {a, b: p.retire}), join([t('wy.years', {n: d}), last(market(q).run(q.X), a)]), {retire: a}]); } });
         const more = Math.max(10, tidy(Math.max(p.X * 0.125, 10))), s2 = S0.run(p.X + more), mth = Math.round((s2.mid - st0.mid) * 12);
         if (isFinite(mth) && mth > 0 && !p.stopped && !firstThing() && !(sum0 && sum0.left !== null && sum0.left < more)) rows.push([t('wy.more', {x: money(more)}), t(mth === 1 ? 'wy.mth1' : 'wy.mth', {n: mth}), {X: p.X + more}]);
         // earning more leads when there's time for it to count; close to stopping work, the others do more
-        if (canEarn(p)){ const e = earnSteps(p)[0], r = e ? earnRow(e) : null; if (r) rows.splice(p.retire - p.age >= 5 ? 0 : rows.length, 0, [r[0], r[1], r[2], 'earn']); }
+        if (canEarn(p)){ const e = earnSteps(p)[0], r = e ? earnRow(e) : null; if (r) rows.splice(p.retire - p.age >= 10 ? 0 : rows.length, 0, [r[0], r[1], r[2], 'earn']); }
         waysRows = rows; if (weak() && !tr) paintWays();
       }, 30);
     }
@@ -2386,7 +2388,7 @@
     const cap = a => Math.min(a, 100), far = a => a < 100 ? t('bs2.to', {a: Math.floor(a)}) : t('bs2.past'), mids = others.map(x => cap(x.mid)).sort((a, b) => a - b), typical = mids[Math.floor(mids.length / 2)], best = Math.max(...others.map(x => x.good));
     const up = join([t('bs2.up', {g: far(st.good)}), cap(st.good) >= cap(best) + 1 ? t('bs2.best') : '']);
     const usual = join([t('bs2.mid', {m: far(st.mid)}), cap(st.mid) < typical - 2 ? t('bs2.less') : (cap(st.mid) <= typical + 2 ? t('bs2.same') : ''), st.bad - p.retire < 0.75 ? t('bs2.gone') : t('bs2.bad', {b: far(st.bad)})]);
-    return '<div class="sides"><p><b>' + esc(t('bs2.h1')) + '</b> ' + esc(up) + '</p><p><b>' + esc(t('bs2.h2')) + '</b> ' + esc(usual) + '</p>' + (weak() ? '<p>' + esc(t(p.stopped ? 'bs2.sureS' : 'bs2.sure')) + '</p>' : '') + '</div>';
+    return '<div class="sides"><p><b>' + esc(t('bs2.h1')) + '</b> ' + esc(up) + '</p><p><b>' + esc(t('bs2.h2')) + '</b> ' + esc(usual) + '</p>' + (sum0 && sum0.dear ? '<p>' + esc(t('bs2.debt', {r: pct(sum0.dear / 100)})) + '</p>' : '') + (weak() ? '<p>' + esc(t(p.stopped ? 'bs2.sureS' : 'bs2.sure')) + '</p>' : '') + '</div>';
   }
   function pickCompare(){
     const full = cmp.length >= 6;
@@ -2478,7 +2480,7 @@
     S('fSteps', p.steps.length ? String(p.steps.length) : t('none')); S('fTwo', t(p.two ? 'on' : 'off'));
     S('fMonth', st(['Left', 'Rate', 'Cash'])); S('fDebt', (g0('sDebtPay') || g0('sDebt')) ? st(['Debt', 'Other', 'Exp']) : t('none'));
     S('fLife', st(['Job', 'House', 'HomePay', 'Car', 'CarPay', 'CarNeed', 'Deps', 'Kids', 'School', 'KidCost', 'Big', 'BigPay', 'Will'])); S('fIns', st(['Health', 'Life', 'HomeIns', 'CarIns', 'Income', 'Critical', 'Accident']));
-    S('fGrow', t('ds.grow', {a: pct(p.growth), b: pct(p.growthR), c: pct(p.infl)})); S('fSet', '');
+    S('fGrow', t(p.growth === p.growthR ? 'ds.grow1' : 'ds.grow', {a: pct(p.growth), b: pct(p.growthR), c: pct(p.infl)})); S('fSet', '');
     document.querySelectorAll('.placenow').forEach(el => { el.textContent = placeName(raw); });
     const p2 = place(raw.place2); document.querySelectorAll('.placenow2').forEach(el => { el.textContent = p2 ? t('pl.' + p2.id) : t('pl.after.now', {g: pct(p.growthR)}); });
   }
