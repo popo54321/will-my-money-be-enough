@@ -168,6 +168,10 @@ const walks = {
     await g.click('#grPlot', { position: { x: 200, y: 100 } }); const at = await g.text('#grTxt'); if (!/^At \d+: about .* Bad run .* good run/.test(at)) g.fail('tapping the graph says ' + at); await g.focus('#grPlot'); await g.keyboard.press('ArrowRight'); if (await g.text('#grTxt') === at) g.fail('the arrow keys don’t move along the graph');
     await g.click('#ansLinks [data-pane=pEnough]'); await g.until(() => !document.getElementById('sheet').hidden);
   },
+  async 'how sure, with its ages'() {
+    const g = await open('how sure, with its ages'); await setup(g, { saved: '60000', add: '1500' }); await g.click('[data-pane=pSure]'); await g.until(() => /left at 100/.test(document.getElementById('mcP90').textContent));
+    if (!/in today’s prices/.test(await g.text('#mcP90'))) g.fail('a far-off amount needs today’s value'); if (!(await g.evaluate(() => document.getElementById('mcFigNote').getBoundingClientRect().bottom <= document.getElementById('mcP10').getBoundingClientRect().top))) g.fail('the explanation should come before the numbers'); await g.clean('how sure');
+  },
   async 'what someone typed stays typed'() {
     const g = await open('what someone typed stays typed'); await setup(g); await g.evaluate(() => { for (const [k, v] of Object.entries({ infl: '3.5', growth2: '5' })) { const e = document.getElementById(k); e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })); } }); await g.waitForTimeout(300);
     if (!/grows 8\.00% a year/.test(await g.text('#answer'))) g.fail('growth should show two decimals'); await g.evaluate(() => { const e = document.getElementById('growth'); e.value = '7.25'; e.dispatchEvent(new Event('input', { bubbles: true })); }); await g.waitForTimeout(300); if (!/7\.25%/.test(await g.text('#answer'))) g.fail('a typed 7.25% isn’t shown as typed');

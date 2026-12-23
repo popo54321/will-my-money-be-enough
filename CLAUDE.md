@@ -6,7 +6,7 @@
 A static, no-build web app: plain HTML, CSS and JavaScript. Read `README.md` first.
 
 ## Commands
-- `npm run check`: every text key the page uses exists. `npm test`: that, the maths against slow month-by-month sums, and twenty walks through the page.
+- `npm run check`: every text key the page uses exists. `npm test`: that, the maths against slow month-by-month sums, and twenty-one walks through the page.
 
 ## The owner’s decisions
 - **All 30 levels, adventurers, quests, themes and their names stay.** Layout may change; features may not disappear.
