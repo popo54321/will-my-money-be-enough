@@ -6,7 +6,7 @@
   "scripts": {
     "start": "npx --yes serve@14.2.4 .",
     "check": "node tests/i18n-check.mjs",
-    "test": "node tests/i18n-check.mjs && node tests/smoke.mjs"
+    "test": "node tests/i18n-check.mjs && (node tests/sim.mjs & A=$!; node tests/smoke.mjs; B=$?; wait $A && [ $B -eq 0 ])"
   },
   "devDependencies": {
     "playwright": "1.47.2"

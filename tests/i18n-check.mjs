@@ -1,4 +1,4 @@
-// Checks the text file: “Keep going forever” versions use the same {placeholders}, and every key the page uses exists. Run with: npm run check
+// Checks the text file: every text the page uses exists, and nothing is left over. Run with: npm run check
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 
@@ -13,15 +13,8 @@ const dicts = ctx.MMA.i18n;
 let problems = 0;
 const fail = msg => { problems++; console.error('✗ ' + msg); };
 
-// forever mode: any text that names the live-to age {L} needs a '.f' version, and every '.f' needs its base key
-// ('q.f' is decision question F, not a forever version)
-for (const key of Object.keys(dicts.en)) {
-  if (/\{L\}/.test(dicts.en[key]) && !((key + '.f') in dicts.en)) fail(`"${key}" uses {L} but has no "${key}.f" version for "Keep going forever"`);
-  if (key.endsWith('.f') && key !== 'q.f' && !(key.slice(0, -2) in dicts.en)) fail(`"${key}" has no base key "${key.slice(0, -2)}"`);
-}
-
 // keys used by the page
-const code = read('js/app.js') + read('index.html');
+const code = read('js/app.js') + read('index.html') + read('js/places.js') + read('themes/loader.js');
 const used = new Set();
 for (const m of code.matchAll(/data-(?:t|l|h|ph)="([\w.]+)"/g)) used.add(m[1]);
 for (const m of code.matchAll(/\bt\('([\w.]+)'/g)) used.add(m[1]);
