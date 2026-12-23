@@ -932,7 +932,7 @@ MMA.i18n.en = {
   'cm.c': '{c} to 100',
   'cm.t': 'Bad run: {a}. Good run: {b}.',
   'cm.past': 'past 100',
-  'cm.btc': 'It could lose most of its value.',
+  
   'cm.f': 'The bar runs from a bad run (1 in 10) to a good one (1 in 10); the dot is the middle. Longer means bumpier. Listed in a fixed order, never best first.',
   'cm.yours': 'Yours: {n}',
   'cm.pick': 'Change what’s shown',
@@ -1125,4 +1125,7 @@ MMA.i18n.en = {
   'mv.28': 'You’ve reached the crown. Look how far you came.',
   'mv.29': 'There’s nothing above this. Go and enjoy the view.',
   'm.exp.sure': 'Your most expensive debt costs {r} a year. The growth you hope for isn’t certain, but this cost is, so clear the debt first.',
+  'bs2.see': 'See both sides', 'bs2.h1': 'Why it’s tempting:', 'bs2.h2': 'What it usually does:', 'bs2.to': 'to {a}', 'bs2.past': 'past 100',
+  'bs2.up': 'in a good run (1 in 10), your money lasts {g}.', 'bs2.best': 'Nothing else here gets that far.', 'bs2.mid': 'in the middle case it lasts {m}.', 'bs2.same': 'That’s about the same as the others.', 'bs2.less': 'That’s less than most of the others.', 'bs2.gone': 'In a bad run, almost nothing is left.', 'bs2.bad': 'In a bad run (1 in 10), it lasts {b}.',
+  'bs2.sure': 'What helps more surely: a pension, clearing dear debt, or stopping work a bit later.', 'bs2.sureS': 'What helps more surely: any regular income, or spending a little less.',
 };
