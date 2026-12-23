@@ -1,11 +1,20 @@
 // Walks through the page in a headless browser the way people use it, on a phone-sized screen, and fails on script errors,
 // missing text or answers that disagree with each other. The walks don't depend on each other and run side by side. Run with: npm test
 import { chromium } from 'playwright';
-const url = new URL('../index.html', import.meta.url).href;
+import { createServer } from 'node:http';
+import { readFile } from 'node:fs/promises';
+// Served like the real site: opened as a file, the browser sometimes forgets what was saved when the page reloads.
+const TYPES = { html: 'text/html', js: 'text/javascript', css: 'text/css', woff2: 'font/woff2', png: 'image/png', webmanifest: 'application/manifest+json' };
+const server = createServer(async (q, r) => {
+  const f = new URL('..' + new URL(q.url, 'http://x').pathname, import.meta.url);
+  try { const b = await readFile(f); r.writeHead(200, { 'content-type': TYPES[f.pathname.split('.').pop()] || 'application/octet-stream' }).end(b); } catch { r.writeHead(404).end(); }
+});
+await new Promise(ok => server.listen(0, '127.0.0.1', ok));
+const url = `http://127.0.0.1:${server.address().port}/index.html`;
 const browser = await chromium.launch();
 let bad = 0;
 const open = async (name, q = '', before) => {
-  const c = await browser.newContext({ viewport: { width: 390, height: 844 } }), g = await c.newPage();
+  const c = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' }), g = await c.newPage();
   g.name = name; g.fail = m => { bad++; console.error(`✗ ${name}: ${m}`); };
   g.on('pageerror', e => g.fail('script error ' + e.message)); g.on('console', m => { if (m.type() === 'error' && !/Failed to load|ERR_/.test(m.text())) g.fail(m.text()); });
   if (before) await g.addInitScript(before);
@@ -276,6 +285,7 @@ const walks = {
     await g.click(row(3, 'on')); await g.click('#apGo'); if (await g.locator('#spBox .spart').count() !== 3 || !/450,000 now, 6,000/.test(await g.text('#spTot'))) g.fail('the first test didn’t get them: ' + await g.text('#spTot'));
     await next(g); await g.click('[data-ch=no]'); await next(g); await planOnly(g); await g.waitForTimeout(500);
     if (await num(g, '#start') !== 450000 || (await mix(g)).map(h => h.n).join() !== 'S&P 500 fund,Growth plan,Bitcoin') g.fail('the plan didn’t keep them apart');
+    await g.click('#tabDet'); const st = await g.locator('#fSet summary').innerText(); if (!/Amounts, a copy/.test(st) || /Language|theme|colours/i.test(st)) g.fail('the settings heading names things the app doesn’t have: ' + st); await g.click('#fSet summary'); for (const id of ['langRow', 'skinRow', 'lookRow']) if (await g.locator('#' + id).isVisible()) g.fail(id + ' shows inside the app'); await g.click('#tabPlan');
     // the app's values move on: the button says so, and what was set here stays
     if (!/Change what/.test(await g.text('#apBtn'))) g.fail('nothing had changed yet');
     await g.click('[data-ed=place]'); await g.click('#sheetIn [data-ed=split]'); await g.selectOption('[data-sp="1"][data-k=p]', 'gold'); await g.selectOption('[data-sp="2"][data-k=rk]', 'age'); await g.fill('[data-sp="2"][data-k=rv]', '45'); await g.selectOption('[data-sp="2"][data-k=to]', '0'); await g.click('#spAdd'); await g.selectOption('[data-sp="3"][data-k=p]', 'bank'); await g.fill('[data-sp="3"][data-k=a]', '20000'); await g.click('#spSave'); await g.click('[data-use]');
@@ -295,4 +305,4 @@ const walks = {
 // six at a time: more pages than that starve each other and time out
 const queue = Object.entries(walks), total = queue.length;
 await Promise.all(Array.from({ length: 6 }, async () => { while (queue.length) { const [n, f] = queue.shift(); await f().catch(e => { bad++; console.error(`✗ ${n}: ${String(e.message).split('\n').slice(0, 3).join(' ')}`); }); } }));
-await browser.close(); if (bad) process.exit(1); console.log(`✓ ${total} walks through the page passed`);
+await browser.close(); server.close(); if (bad) process.exit(1); console.log(`✓ ${total} walks through the page passed`);
