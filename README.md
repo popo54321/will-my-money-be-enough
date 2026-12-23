@@ -21,7 +21,7 @@ No build step. Serve the folder with `npm start`, or host it anywhere static (Gi
 npm install                      # first time only
 npx playwright install chromium  # first time only, for the browser test
 npm run check                    # every text the page uses exists
-npm test                         # the check, the maths, and fifteen walks through the page
+npm test                         # the check, the maths, and sixteen walks through the page
 ```
 
 ## Files
@@ -48,7 +48,7 @@ Chart.js 4.4.1 (jsDelivr) and html2canvas 1.4.1 (cdnjs, only when saving an imag
 - **Stop rules** (an age, an amount in today’s prices, or a number of units) are checked once a year; that money then goes to another place or to spending.
 - **A cost before you stop work that the money can’t cover** counts as running out that year.
 - **“How much is enough”** marks where 1% more starts to cost over twice what it did over the first 10%. **“When can I stop”** is the first birthday where carrying on adds under 5% and stopping still leaves 75%.
-- **Growth guesses** are cautious and below or near the long-run record. Bitcoin starts at 8% a year with swings of 70%; its history is too short to support any figure, and the page says so. All growth is before inflation.
+- **Growth guesses** are the typical case, before inflation: between the long-run record and today’s forecasts. They aren’t lowered to be safe, because the 10,000 futures already add the bad years. Bitcoin starts at 8% a year with swings of 70%; its history is too short to support any figure, and the page says so.
 
 ## Privacy
 

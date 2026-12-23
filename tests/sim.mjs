@@ -35,7 +35,7 @@ for (const [name, o, X] of [['plain', {}, 3000], ['fees, raise, leave some', { p
   const st = S.stops(X); check(Math.abs(st[st.length - 1] - a / 10000) < 0.0003 && st.every((c, i) => !i || c >= st[i - 1] - 1e-9), `${name}: stopping later should never hurt`);
 }
 const part = (id, a, w, more) => { const x = places.by(id); return Object.assign({ id, a, s: w, g: x.g / 100, v: x.v / 100 }, more); };
-const run = hold => sim.open(plan({ p: { hold } })).run(3000).n[100], single = sim.open(plan({})).run(3000).n[100];
+const run = hold => sim.open(plan({ p: { hold } })).run(3000).n[100], W = places.by('world'), single = sim.open(plan({ p: { growth: W.g / 100, vol1: W.v / 100 } })).run(3000).n[100];
 check(run([part('world', 20000, 0.5), part('world', 30000, 0.5)]) === single, 'a split into two of the same should equal one');
 const now = { rule: { k: 'age', v: 0 }, to: 0 };
 check(run([part('world', 25000, 0.6), part('btc', 25000, 0.4, now)]) === run([part('world', 25000, 1), part('btc', 25000, 0)]), 'money moved on from today should equal putting it there');
@@ -47,6 +47,6 @@ check(run([part('world', 50000, 1, { rule: { k: 'age', v: 3 }, to: -1 })]) === r
 { const S = sim.open(plan({ p: { hold: [part('world', 20000, 0.3), part('btc', 30000, 0.7, { rule: { k: 'amt', v: 90000 }, to: -1 })] } })); for (const c of [0.5, 0.75]) { const x = S.amount(c); check(x === null || S.run(x).chance >= c, `with stop rules, ${x} should really give ${c}`); } }
 { const ids = ['bank', 'world', 'gold', 'btc', 'bond', 'mix', 'set', 'thbond'], S = sim.open(plan({ p: { hold: ids.map(i => part(i, 6250, 0)) } })), v = S.parts(0);
   ids.forEach((id, i) => { const x = places.by(id), a = sim.open(plan({ p: { hold: [part(id, 6250, 0), part('bank', 0, 0)] } })).parts(0)[0], r = Math.log(v[i].good / v[i].bad) / Math.log(a.good / a.bad); check(Math.abs(r - 1) < 0.06, `${id} should swing as much among eight places as alone (${r.toFixed(2)} times)`); }); }
-check(places.all.every(x => (x.g <= 6 || x.id === 'btc') && x.v > 0 && x.g2 <= 5), 'every place needs a cautious guess'); check(places.by('btc').g === 8, 'Bitcoin starts at 8% a year');
+check(places.all.every(x => x.g > 0 && x.g < 10 && x.v > 0 && x.g2 <= 7), 'no guess should be above the best long-run record (US shares, 10%)'); check(places.by('btc').g === 8, 'Bitcoin starts at 8% a year');
 { const S = sim.open(plan({ p: { growth: 0.06, vol1: 0 } })); check(Math.abs(S.fan(0).f50[20] / (50000 * Math.pow(1.06 / 1.03, 20)) - 1) < 0.001, 'rising prices should be taken off growth once, not twice'); }
 if (bad) process.exit(1); console.log('✓ the market test matches month-by-month sums; splits and stop rules hold');

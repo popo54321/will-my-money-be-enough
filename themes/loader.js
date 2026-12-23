@@ -21,7 +21,7 @@
     set('adv.comboGod', top + ', plus every check Healthy and savings that never shrink, even at 5 times the spending.');
     set('m.p10', 'You meet ' + w.your + ' once every question is answered. ' + god + ', level 29, needs ' + top +
       ' first, every check on Quests Healthy, and savings that never get smaller after you stop work, even if you spent 5 times as much. ' +
-      'If you tick “I don’t plan to stop working” you’re Level 0, ' + zero + ', whatever else you answer.');
+      'Level 0, ' + zero + ', is for someone who plans to keep working and has nothing saved for when they can’t.');
     t['adv.needAll'] = t['adv.needAll'].replace('in the Calculator', 'in My details');
     window.MMA.theme = { tiers: th.tiers, godBg: th.godBg, labourBg: th.labourBg };
   };
