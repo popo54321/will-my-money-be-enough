@@ -49,7 +49,7 @@ Chart.js 4.4.1 (jsDelivr) and html2canvas 1.4.1 (cdnjs, only when saving an imag
 - **A cost before you stop work that the money can’t cover** counts as running out that year.
 - **“How much is enough”** marks where 1% more starts to cost over twice what it did over the first 10%. **“When can I stop”** is the first birthday where carrying on adds under 5% and stopping still leaves 75%.
 - **Fund fees:** each place has a typical yearly fee (`f` in `js/places.js`, `f2` after stopping), used until someone types their own. Gold, Bitcoin and the bank have none. Tax isn’t counted unless typed; the page reminds people.
-- **Growth guesses** are the typical case, before inflation: between the long-run record and today’s forecasts. They aren’t lowered to be safe, because the 10,000 futures already add the bad years. Bitcoin starts at 7% a year with swings of 70%; its history is too short to support any figure, and the page says so.
+- **Growth guesses** are the typical case, before inflation: between the long-run record and today’s forecasts. They aren’t lowered to be safe, because the 10,000 futures already add the bad years. Bitcoin starts at 6% a year with swings of 70%; its history is too short to support any figure, and the page says so.
 
 ## Privacy
 

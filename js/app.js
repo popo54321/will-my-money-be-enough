@@ -122,19 +122,19 @@
   }
   // Plans saved before the growth guesses last changed move to today's, once. gv marks a plan saved since then: nothing in it is touched,
   // because from there on a number can be one the person typed.
-  // 2: all the growth guesses, the calmer mix and inflation. 3: only Bitcoin's growth.
-  const GUESSES = 3;
+  // 2: all the growth guesses, the calmer mix and inflation. 3 and 4: only Bitcoin's growth.
+  const GUESSES = 4;
   function freshGuesses(raw){
     if (!raw || +raw.gv >= GUESSES) return raw;
     raw = Object.assign({}, raw);
     // typing a growth rate clears the place, so with a place chosen the growth is still our guess
-    if (+raw.gv >= 2){ if (PLACES.by(raw.place)) raw.growth = String(PLACES.by(raw.place).g); return raw; }
+    if (+raw.gv >= 2){ if (PLACES.by(raw.place)) raw.growth = (PLACES.by(raw.place).g).toFixed(2); return raw; }
     // the default inflation moved from 3.5% to 3% (about the world average)
     if (String(raw.infl).trim() === '3.5') raw.infl = '3';
     const x = PLACES.by(raw.place), y = PLACES.by(raw.place2), o = Object.assign({}, raw), was = h => h.o2 === undefined ? h.g2 : h.o2;
-    if (x) o.growth = String(x.g);
-    if (y) o.growth2 = String(y.g);
-    else if (x && +raw.growth2 === was(x)) o.growth2 = String(x.g2);
+    if (x) o.growth = (x.g).toFixed(2);
+    if (y) o.growth2 = (y.g).toFixed(2);
+    else if (x && +raw.growth2 === was(x)) o.growth2 = (x.g2).toFixed(2);
     else if (raw.place === 'split'){
       const ps = splitOf(raw.placeMix) || [], w = h => ((+h.a || 0) + (+h.m || 0) * 120) || 1, W = ps.reduce((s, h) => s + w(h), 0);
       const av = f => Math.round(ps.reduce((s, h) => s + w(h) * f(h), 0) / W * 10) / 10;
@@ -389,7 +389,8 @@
     if (a >= 1e3) return s + r(a / 1e3) + 'k';
     return s + Math.round(a);
   }
-  const pct = v => (Math.round(v * 1000) / 10) + '%', pct2 = v => (Math.round(v * 10000) / 100) + '%';
+  // pctG: growth rates, always with two decimals
+  const pct = v => (Math.round(v * 1000) / 10) + '%', pctG = v => (v * 100).toFixed(2) + '%', pct2 = v => (Math.round(v * 10000) / 100) + '%';
   function dur(m){
     const y = Math.floor(m / 12), mo = m % 12;
     const parts = [];
@@ -778,7 +779,7 @@
     });
     const P = R.keep.pot[H], tot = R.keep.gr[H], div = P * p.yld / 12, val = tot - div;
     // the verdict comes first, then how it's worked out
-    const how = [t(val >= 0 ? 'r.l1pos' : 'r.l1neg', {r: p.retire, P: mon(p, P, H), g: pct(p.growthR), div: mon(p, div, H), val: mon(p, Math.abs(val), H), fees: p.feesR > 0 ? t('r.fees') : ''}),
+    const how = [t(val >= 0 ? 'r.l1pos' : 'r.l1neg', {r: p.retire, P: mon(p, P, H), g: pctG(p.growthR), div: mon(p, div, H), val: mon(p, Math.abs(val), H), fees: p.feesR > 0 ? t('r.fees') : ''}),
       t('r.total', {t: mon(p, tot, H)})];
     let parts;
     if (!hasRetirementGoal(p)) parts = how.concat(t('r.noGoal'));
@@ -907,7 +908,7 @@
     fill(0, p.X, q);
     $('o1l').textContent = t('fx.o1', {goal});
     fill(1, R.payL, q);
-    $('o2l').textContent = t('fx.o2', {goal, a: pct(p.growth - 0.02), b: pct(p.growthR - 0.02), c: pct(p.growth), d: pct(p.growthR)});
+    $('o2l').textContent = t('fx.o2', {goal, a: pctG(p.growth - 0.02), b: pctG(p.growthR - 0.02), c: pctG(p.growth), d: pctG(p.growthR)});
     fill(2, R.payLow, R.qLow);
     fill(3, R.pNever !== null ? R.payNever : null, q);
     const req = R.payL, enough = ok(q, R.keep, nL);
@@ -942,11 +943,11 @@
     const ft = firstThing(), short = x <= 0 ? 'a.nothing' : ft ? 'dec.first' : ((hasRetirementGoal(p) && !p.noRetire && !ok(q, R.keep, nL)) ? 'dec.short' : ((R.m1 === null || R.m1 >= H) ? 'dec.na' : null));
     $('decShort').textContent = short ? t(short, {f: ft ? ft.h.replace(/^First, /, '') : ''}) : ''; $('decShort').hidden = !short;
     $('decBody').hidden = $('dIntro').hidden = !!short;
-    $('qB').textContent = t('q.b', {a: pct(p.growth - 0.02), c: pct(p.growth)});
+    $('qB').textContent = t('q.b', {a: pctG(p.growth - 0.02), c: pctG(p.growth)});
     $('payLbl').innerHTML = esc(t(p.two ? 'pay.l2' : 'pay.l1')) + '<span class="hint">' + esc(t('pay.h')) + '</span>';
     const applies = x > 0 && R.m1 !== null, m1 = R.m1;
     const D1 = applies ? R.keep.pot[H] - R.early.pot[H] : 0;
-    const keep = [['k1b', t('k1', {g: pct(p.growth)})], ['k2b', applies && m1 < H ? t('k2a', {x: mon(p, D1, H), r: p.retire}) : t('k2n')], ['k3b', t('k3')], ['k4b', t('k4')], ['k5b', t('k5')]];
+    const keep = [['k1b', t('k1', {g: pctG(p.growth)})], ['k2b', applies && m1 < H ? t('k2a', {x: mon(p, D1, H), r: p.retire}) : t('k2n')], ['k3b', t('k3')], ['k4b', t('k4')], ['k5b', t('k5')]];
     const spend = [['s1b', t('s1', {A: m1 !== null ? ageText(m1, p) : '', s: pct(STOP_COST)})], ['s2b', applies && p.raise <= 0 ? t('s2a', {A: ageText(m1, p), x: mo, c: money(R.keep.co[m1])}) : t('s2n')], ['s3b', t('s3')], ['s4b', t('s4')], ['s5b', t('s5')]];
     const li = arr => arr.map(([b, tx]) => '<li><b>' + esc(t(b)) + '</b>' + esc(tx) + '</li>').join('');
     $('whyKeep').innerHTML = li(keep);
@@ -967,7 +968,7 @@
     let B = 'na';
     if (A !== 'pass'){ pill('pB', null, 'p.notYet'); $('aB').textContent = t('b.wait'); }
     else {
-      const lowV = {a: pct(p.growth - 0.02), b: pct(p.growthR - 0.02), c: pct(p.growth), d: pct(p.growthR)};
+      const lowV = {a: pctG(p.growth - 0.02), b: pctG(p.growthR - 0.02), c: pctG(p.growth), d: pctG(p.growthR)};
       if (ok(R.qLow, R.lowEarly, nL)){ B = 'pass'; pill('pB', 'spend', 'p.spend'); $('aB').textContent = t('b.yes', lowV); }
       else { B = 'fail'; pill('pB', 'keep', 'p.keep'); $('aB').textContent = t('b.no', Object.assign({pot: mon(p, R.lowEarly.pot[H], H), r: p.retire, desc: describe(R.lowEarly)}, lowV)); }
     }
@@ -990,7 +991,7 @@
     };
     yn('pE', 'aE', ans.match, 'keep', 'p.keep', 'e.yes', null, 'p.either', 'e.no');
     yn('pF', 'aF', ans.cash, null, 'p.either', 'f.yes', 'save', 'p.save', 'f.no');
-    $('qG').textContent = t('q.g', {r: pct(p.growth)});
+    $('qG').textContent = t('q.g', {r: pctG(p.growth)});
     yn('pG', 'aG', ans.debt, 'debt', 'p.debt', 'g.yes', null, 'p.either', 'g.no');
     yn('pH', 'aH', ans.life, 'spend', 'p.spend', 'h.yes', 'keep', 'p.keep', 'h.no');
     document.querySelectorAll('.yn').forEach(g => g.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(ans[g.dataset.key] === b.dataset.v))));
@@ -1553,7 +1554,7 @@
       const dear = rate >= 10 || rate / 100 > p.growth;
       const cards = Math.max(0, DP - (homePay || 0));
       if (g('sRate') === null) miss('Exp', t('m.exp.ask'));
-      else today.push(setCheck('Exp', dear ? 'bad' : 'good', join([t(dear ? (rate / 100 > p.growth ? 'm.exp.bad' : 'm.exp.sure') : 'm.exp.good', {r: pct(rate / 100), g: pct(p.growth)}), dear && rate >= 15 ? t('m.exp.u') : '', DP > 0 && O * rate / 1200 > cards ? t('m.exp.grow', {a: money(O * rate / 1200), b: money(cards)}) : '']), true, rate >= 15 ? 3 : 2));
+      else today.push(setCheck('Exp', dear ? 'bad' : 'good', join([t(dear ? (rate / 100 > p.growth ? 'm.exp.bad' : 'm.exp.sure') : 'm.exp.good', {r: pct(rate / 100), g: pctG(p.growth)}), dear && rate >= 15 ? t('m.exp.u') : '', DP > 0 && O * rate / 1200 > cards ? t('m.exp.grow', {a: money(O * rate / 1200), b: money(cards)}) : '']), true, rate >= 15 ? 3 : 2));
     }
 
     // ---- today vs tomorrow ----
@@ -1900,7 +1901,7 @@
   const setIn = (id, v) => { $(id).value = v; };
   const num = v => Math.round(v).toLocaleString('en-GB');
   const place = id => PLACES.by(id);
-  const placeName = raw => raw.place === 'split' ? t('pl.split', {n: (splitOf(raw.placeMix) || []).length}) : (place(raw.place) ? t('pl.' + raw.place) : t('pl.ownNow', {a: pct((g0('growth') || 0) / 100), b: pct((g0('growth2') || 0) / 100)}));
+  const placeName = raw => raw.place === 'split' ? t('pl.split', {n: (splitOf(raw.placeMix) || []).length}) : (place(raw.place) ? t('pl.' + raw.place) : t('pl.ownNow', {a: pctG((g0('growth') || 0) / 100), b: pctG((g0('growth2') || 0) / 100)}));
   function planOf(tl){
     const raw = readRaw();
     if (tl.place) Object.assign(raw, tl.place.raw);
@@ -1923,7 +1924,7 @@
     document.querySelectorAll('.pgrow').forEach(el => el.hidden = !!raw.pSame);
     const bg = p.blend && !p.parts && (Math.abs(p.growth - p.ownGrowth) > 5e-4 || Math.abs(p.growthR - p.ownGrowthR) > 5e-4);
     const bv = p.blend && !p.parts && (Math.abs(p.vol1 - p.ownVol1) > 5e-4 || Math.abs(p.vol2 - p.ownVol2) > 5e-4);
-    $('blendNote').textContent = join([bg ? t('x.blend', {a: pct(p.growth), b: pct(p.growthR)}) : '', bv ? t('x.blendVol', {a: pct(p.vol1), b: pct(p.vol2)}) : '']);
+    $('blendNote').textContent = join([bg ? t('x.blend', {a: pctG(p.growth), b: pctG(p.growthR)}) : '', bv ? t('x.blendVol', {a: pct(p.vol1), b: pct(p.vol2)}) : '']);
     document.querySelectorAll('.whose').forEach(el => el.hidden = !p.two);
     $('unitSeg').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === ui.unit)));
     $('unitExplain').textContent = t(unitCash ? 'u.explain.cash' : 'u.explain.real');
@@ -2101,7 +2102,7 @@
     W.hidden = true;
     if (state.p.noRetire && !tr){ el.innerHTML = '<h2 class="ansh">' + esc(t('fut.never.h')) + '</h2><p>' + esc(t('never.note')) + '</p><button type="button" class="bigbtn" data-ed="retire">' + esc(t('never.b')) + '</button>'; return; }
     if (!st){ el.innerHTML = '<h2 class="ansh">' + esc(t('ans.none.h')) + '</h2><p>' + esc(t('ans.none')) + '</p><button type="button" class="bigbtn" data-ed="spend">' + esc(t('ans.none.b')) + '</button>'; return; }
-    const sure = '<p class="sm">' + (p.stopped ? esc(t('as.grow1', {a: pct(p.growthR)})) : p.parts ? esc(t('as.split', {b: pct(p.growthR)})) : esc(t(p.growth === p.growthR ? 'as.grow1' : (place((trial.place ? trial.place.raw : readRaw()).place) ? 'as.growC' : 'as.grow'), {a: pct(p.growth), b: pct(p.growthR)}))) + ' <button type="button" class="linkbtn" data-ed="place">' + esc(t('change')) + '</button>' + '</p><p class="sm">' + esc(feeNote(p)) + ' <button type="button" class="linkbtn" data-fold="fGrow">' + esc(t('as.addTax')) + '</button></p>' + placeWarn(p) + (tr && trial.place && trial.place.raw.place === 'btc' && readRaw().place !== 'btc' ? luck(st, st0.chance).replace('<p>', '<p class="flag">') : '') +
+    const sure = '<p class="sm">' + (p.stopped ? esc(t('as.grow1', {a: pctG(p.growthR)})) : p.parts ? esc(t('as.split', {b: pctG(p.growthR)})) : esc(t(p.growth === p.growthR ? 'as.grow1' : (place((trial.place ? trial.place.raw : readRaw()).place) ? 'as.growC' : 'as.grow'), {a: pctG(p.growth), b: pctG(p.growthR)}))) + ' <button type="button" class="linkbtn" data-ed="place">' + esc(t('change')) + '</button>' + '</p><p class="sm">' + esc(feeNote(p)) + ' <button type="button" class="linkbtn" data-fold="fGrow">' + esc(t('as.addTax')) + '</button></p>' + placeWarn(p) + (tr && trial.place && trial.place.raw.place === 'btc' && readRaw().place !== 'btc' ? luck(st, st0.chance).replace('<p>', '<p class="flag">') : '') +
       '<button type="button" class="row1" data-pane="pSure"><span>' + esc(t('sure.h')) + '</span><small>›</small></button>';
     // the test expects each month to pay for itself until you stop work
     const gapNote = sum0 && sum0.under > 0 && !p.stopped ? '<p class="flag">' + esc(t('fl.gap', {x: money(sum0.under), r: p.retire})) + '</p>' : '';
@@ -2410,7 +2411,7 @@
     h += '<details class="more"' + (more ? ' open' : '') + '><summary>' + esc(t('pg.more')) + '</summary>' + GROUPS.map(([g, l]) => '<h4>' + esc(t(l)) + '</h4>' + PLACES.all.filter(x => x.grp === g).map(x => placeRow(x, x.id === cur)).join('')).join('') + '<p class="sm">' + esc(t('pg.other')) + '</p></details>';
     return h;
   }
-  const rawFor = x => ({place: x.id, place2: '', placeMix: '', growth: String(x.g), vol1: String(x.v), growth2: String(x.g2), vol2: String(x.v2)});
+  const rawFor = x => ({place: x.id, place2: '', placeMix: '', growth: x.g.toFixed(2), vol1: String(x.v), growth2: x.g2.toFixed(2), vol2: String(x.v2)});
   function openPlaces(){
     const raw = readRaw();
     openSheet('pl', t('pl.q'), '<p class="note">' + esc(t('pl.note')) + '</p>' + placeList(trial.place ? trial.place.raw.place : raw.place) +
@@ -2442,7 +2443,7 @@
     const box = $('spBox'); if (!box) return;
     const opts = c => { const o = x => '<option value="' + x.id + '"' + (x.id === c ? ' selected' : '') + '>' + x.icon + ' ' + esc(t('pl.' + x.id)) + '</option>';
       return PLACES.all.filter(x => x.top).map(o).join('') + GROUPS.map(([g, l]) => '<optgroup label="' + esc(t(l)) + '">' + PLACES.all.filter(x => x.grp === g).map(o).join('') + '</optgroup>').join('') + '<option value="own"' + (c === 'own' ? ' selected' : '') + '>✎ ' + esc(t('pl.own')) + '</option>'; };
-    const inp = (i, k, v, l, suf) => '<label class="mini"><span>' + esc(l) + '</span><span class="box"><input data-sp="' + i + '" data-k="' + k + '" inputmode="decimal" autocomplete="off" value="' + (v === undefined || v === null || v === '' ? '' : (k === 'rv' || k === 'rp' || k === 'g' || k === 'v' ? v : num(+v || 0))) + '">' + (suf ? '<span class="suf">' + suf + '</span>' : '') + '</span></label>';
+    const inp = (i, k, v, l, suf) => '<label class="mini"><span>' + esc(l) + '</span><span class="box"><input data-sp="' + i + '" data-k="' + k + '" inputmode="decimal" autocomplete="off" value="' + (v === undefined || v === null || v === '' ? '' : (k === 'rv' || k === 'rp' || k === 'v' ? v : k === 'g' ? (+v || 0).toFixed(2) : num(+v || 0))) + '">' + (suf ? '<span class="suf">' + suf + '</span>' : '') + '</span></label>';
     box.innerHTML = '<p class="note">' + esc(t('sp.s')) + '</p>' + sp.map((h, i) => {
       const r = h.rule || {k: ''}, nm = x => x.p === 'own' ? t('pl.own') : t('pl.' + x.p);
       return '<div class="spart"><div class="sphead"><span class="box"><select data-sp="' + i + '" data-k="p" aria-label="' + esc(t('sp.where')) + '">' + opts(h.p) + '</select></span>' + (sp.length > 1 ? '<button type="button" class="xbtn" data-sprm="' + i + '" aria-label="' + esc(t('x.rm')) + '">✕</button>' : '') + '</div>' +
@@ -2467,7 +2468,8 @@
   function splitRaw(){
     const A = sp.reduce((s, h) => s + (+h.a || 0), 0), M = sp.reduce((s, h) => s + (+h.m || 0), 0), w = h => ((+h.a || 0) + (+h.m || 0) * 120) || 1, W = sp.reduce((s, h) => s + w(h), 0);
     const av = f => Math.round(sp.reduce((s, h) => s + w(h) * rateOf(h)[f], 0) / W * 10) / 10;
-    return {place: 'split', place2: '', placeMix: JSON.stringify(sp), start: num(A), monthly: num(M), growth: String(av('g')), vol1: String(av('v')), growth2: String(av('g2')), vol2: String(av('v2'))};
+    const av2 = f => (sp.reduce((s, h) => s + w(h) * rateOf(h)[f], 0) / W).toFixed(2);
+    return {place: 'split', place2: '', placeMix: JSON.stringify(sp), start: num(A), monthly: num(M), growth: av2('g'), vol1: String(av('v')), growth2: av2('g2'), vol2: String(av('v2'))};
   }
   function saveSplit(){
     trial = {place: {raw: splitRaw(), name: t('pl.split', {n: sp.length})}};
@@ -2595,9 +2597,9 @@
     S('fMonth', st(['Left', 'Rate', 'Cash'])); S('fDebt', (g0('sDebtPay') || g0('sDebt')) ? st(['Debt', 'Other', 'Exp']) : t('none'));
     S('fLife', st(['Job', 'House', 'HomePay', 'Car', 'CarPay', 'CarNeed', 'Deps', 'Kids', 'School', 'KidCost', 'Big', 'BigPay', 'Will'])); S('fIns', st(['Health', 'Life', 'HomeIns', 'CarIns', 'Income', 'Critical', 'Accident']));
     $('fees').placeholder = p.feeAuto && Math.max(p.fees, p.feesR) > 0 ? String(Math.round((p.stopped ? p.feesR : p.fees) * 10000) / 100) : t('none');
-    ['growth', 'vol1'].forEach(k => { $(k).closest('.field').hidden = !!p.parts; }); S('fGrow', t(p.parts ? 'ds.growN' : p.growth === p.growthR ? 'ds.grow1' : 'ds.grow', {a: pct(p.growth), b: pct(p.growthR), c: pct(p.infl)})); S('fSet', '');
+    ['growth', 'vol1'].forEach(k => { $(k).closest('.field').hidden = !!p.parts; }); S('fGrow', t(p.parts ? 'ds.growN' : p.growth === p.growthR ? 'ds.grow1' : 'ds.grow', {a: pctG(p.growth), b: pctG(p.growthR), c: pctG(p.infl)})); S('fSet', '');
     document.querySelectorAll('.placenow').forEach(el => { el.textContent = placeName(raw); });
-    const p2 = place(raw.place2); document.querySelectorAll('.placenow2').forEach(el => { el.textContent = p2 ? t('pl.' + p2.id) : t('pl.after.now', {g: pct(p.growthR)}); });
+    const p2 = place(raw.place2); document.querySelectorAll('.placenow2').forEach(el => { el.textContent = p2 ? t('pl.' + p2.id) : t('pl.after.now', {g: pctG(p.growthR)}); });
   }
   // choices show as buttons; the select underneath keeps the answer
   function buildChips(){
@@ -2914,7 +2916,7 @@
       if (d.put !== undefined){ delete trial[ed.k]; $('edNum').blur(); return trying() ? runTrial() : (tr = null, paint()); }
       if (d.pm){ const k = ed.k, v = (trial[k] !== undefined ? trial[k] : state.p[k]) + d.pm * ed.step; return tryIt({[k]: clamp(k === 'retire' ? v : Math.round(v / ed.step) * ed.step, ed.min, k === 'retire' ? GOAL - 1 : 1e9)}); }
       if (d.tg) return aim(+d.tg);
-      if (d.pl){ if (!$('setup').hidden){ ui.a.place = d.pl; return saveStep(); } if (open.id === 'pl2'){ const x = place(d.pl); setIn('place2', x.id); setIn('growth2', x.g); setIn('vol2', x.v); closeSheet(); return render(); } return pickPlace(d.pl); }
+      if (d.pl){ if (!$('setup').hidden){ ui.a.place = d.pl; return saveStep(); } if (open.id === 'pl2'){ const x = place(d.pl); setIn('place2', x.id); setIn('growth2', x.g.toFixed(2)); setIn('vol2', x.v); closeSheet(); return render(); } return pickPlace(d.pl); }
       if (d.place !== undefined) return d.place === 'after' ? openSheet('pl2', t('pl.after'), '<p class="note">' + esc(t('pl.after.s')) + '</p>' + placeList($('place2').value)) : openPlaces();
       if (d.cm){ cmp = cmp.includes(d.cm) ? cmp.filter(x => x !== d.cm) : cmp.concat(d.cm); open.id = 'x'; back.length && back.pop(); return pickCompare(); }
       if (d.sprm !== undefined){ const i = +d.sprm; sp.splice(i, 1); sp.forEach(h => { if (h.to === i) delete h.to; else if (h.to > i) h.to--; }); return drawSplit(); }

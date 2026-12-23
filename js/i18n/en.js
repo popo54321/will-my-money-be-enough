@@ -808,7 +808,7 @@ MMA.i18n.en = {
   'pl.ndx.d': '100 big companies, mostly technology',
   'pl.set': 'Thai shares (SET)',
   'pl.set.d': 'Companies in one country, so bumpier',
-  'pl.btc.w': 'Bitcoin has fallen by more than half in a single year, more than once. We start at 7% a year, but that’s our guess and nobody knows. Try 0% too, to see if your plan still works. Try not to have only this.',
+  'pl.btc.w': 'Bitcoin has fallen by more than half in a single year, more than once. We start at 6% a year, but that’s our guess and nobody knows. Try 0% too, to see if your plan still works. Try not to have only this.',
   'pl.bank.w': 'It won’t fall with the markets, but we assume prices rise faster than this money grows.',
   'bump.1': 'Very steady',
   'bump.2': 'Steady',

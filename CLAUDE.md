@@ -15,6 +15,7 @@ A static, no-build web app: plain HTML, CSS and JavaScript. Read `README.md` fir
 - **Already stopped:** the money grows like the place it’s in now (`here`), and nobody is told to work, save more or stop later.
 - **Saved plans:** `gv` marks which growth guesses a plan was saved with. Raise `GUESSES` when the guesses change; plans are updated once and typed numbers are never touched after that.
 - **A partner whose money grows differently** is a second lot of money in the test; use `vary()` and `amountFor()` for any change, never the old blended rate.
+- **Growth rates** show as X.XX% (`pctG()`), chances as XX.X% (`pc()`).
 - **Fees:** blank means each place’s typical fund fee (`feeAuto`), a typed one (0 too) replaces them all. Tax is only a reminder.
 - **Speed:** a plan with stop rules is the slowest case. Get amounts from `required()` (every chance at once), never by searching with `run()`, and recalculate only after a pause in typing.
 - **10,000 futures, one decimal, never 100%** (99.9% at most). If a real phone lags, drop `PATHS` in `js/sim.js` to 1,000.
@@ -26,7 +27,7 @@ A static, no-build web app: plain HTML, CSS and JavaScript. Read `README.md` fir
 - **Classic is the Financial theme;** the original look was removed at the owner’s request.
 - **Large text:** `measure()` sets `html.big`; everything then stacks.
 - **Wording:** plain British English, short and specific, no sayings, no praise that isn’t earned. Say savings, add and stop work (not pot, invest, retire).
-- **Places:** the growth guess is the middle case and is never lowered to be safe (the futures add the bad years), never rank them, never suggest switching in a quest. Bitcoin starts at 7% a year, the owner's choice; growth is always before inflation, which is taken off once in the model.
+- **Places:** the growth guess is the middle case and is never lowered to be safe (the futures add the bad years), never rank them, never suggest switching in a quest. Bitcoin starts at 6% a year, the owner's choice; growth is always before inflation, which is taken off once in the model.
 - British, plain English. Every visible text goes through `t('key')` in `js/i18n/en.js`. No jargon (“pot”, “today’s prices” need a plain hint).
 
 ## Where things are in `js/app.js`
