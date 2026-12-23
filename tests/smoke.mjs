@@ -56,6 +56,35 @@ const walks = {
     await g.click('#jBtn'); await g.click('#jNew'); await setup(g, { saved: '500', add: '100' }); await g.click('#jBtn'); if (await g.locator('.jrow').count() !== 2) g.fail('there should be two journeys');
     await g.click('.jgo >> nth=0'); await g.waitForTimeout(400); if (Math.abs(pctOf(await g.text('.chance')) - c) > 0.05) g.fail('the first journey changed');
   },
+  async 'Thai'() {
+    const g = await open('Thai'), eng = async w => { const l = await g.evaluate(() => [...new Set((document.body.innerText.match(/[A-Za-z][A-Za-z’' ]{3,}/g) || []).map(x => x.trim()))].filter(x => !/^(English|Facebook|Nasdaq|REITs?|Thailand|Target Date|S&P)$/.test(x) && x.length > 3)); if (l.length) g.fail(`${w}: English left in the Thai page: ${l.slice(0, 5).join(' | ')}`); };
+    // an English phone starts in English; the choice comes before the first question
+    if (await g.evaluate(() => document.documentElement.lang) !== 'en-GB') g.fail('an English phone should start in English');
+    await g.click('.langs [data-lang=th]'); await g.waitForTimeout(700); if (await g.evaluate(() => document.documentElement.lang) !== 'th' || !/เงินเราพอไหม/.test(await g.text('#qH'))) g.fail('picking Thai did nothing');
+    await g.clean('welcome in Thai'); await eng('welcome');
+    // changing language halfway keeps the question and what's typed; Thai number keys work
+    await next(g); await g.fill('#qIn', '๓๐'); if (await g.inputValue('#qIn') !== '30') g.fail('Thai digits were not understood');
+    await g.click('#setup .langbtn'); await g.waitForTimeout(700); if (!/How old/.test(await g.text('#qH')) || await g.inputValue('#qIn') !== '30') g.fail('the question or the typed age was lost'); await g.click('#setup .langbtn'); await g.waitForTimeout(700); await g.click('#qBack');
+    await setup(g, { add: '800' }); await g.clean('plan in Thai'); await eng('plan'); const c = pctOf(await g.text('.chance'));
+    for (const [tab, w] of [['#tabDet', 'details'], ['#tabQ', 'quests']]) { await g.click(tab); await g.evaluate(() => document.querySelectorAll('details').forEach(d => { d.open = true; })); await g.waitForTimeout(500); await g.clean(w + ' in Thai'); await eng(w); }
+    // the button at the top: same plan, same page, same answer
+    await g.click('#strip .langbtn'); await g.waitForTimeout(1200); if (await g.locator('#pageQ').isHidden()) g.fail('changing language left the page'); await g.click('#tabPlan'); if (pctOf(await g.text('.chance')) !== c) g.fail('the chance changed with the language');
+    await g.click('#jBtn'); if (!/My plan/.test(await g.text('#sheetIn'))) g.fail('the plan’s own name stayed in Thai'); await g.click('#sheetX');
+    await g.click('#strip .langbtn'); await g.waitForTimeout(1200);
+    await g.click('#carryOn'); await g.fill('#sIncome', '5,000'); await g.fill('#sCash', '20,000'); await g.waitForTimeout(100); await g.click('#setGo'); await chips(g, LIFE); await g.click('#setup .langbtn'); await g.waitForTimeout(1000); if (!/Set 2/.test(await g.text('#setup'))) g.fail('changing language left the second set'); await g.click('#setup .langbtn'); await g.waitForTimeout(1000);
+    await g.click('#setGo'); await chips(g, INS); await g.click('#setGo'); await g.clean('reveal in Thai'); await eng('reveal'); await g.click('#rvQ'); await g.waitForTimeout(1500); await g.clean('all quests in Thai'); await eng('all quests');
+  },
+  async 'a Thai phone'() {
+    const g = await open('a Thai phone', '', () => Object.defineProperty(navigator, 'language', { get: () => 'th-TH' })), lang = () => g.evaluate(() => document.documentElement.lang);
+    if (await lang() !== 'th') g.fail('a Thai phone should start in Thai'); await g.click('#skinPick [data-skin=dino]'); await g.waitForTimeout(800); if (await lang() !== 'th') g.fail('picking a theme changed the language');
+    // someone who used the page before it had Thai keeps English
+    await g.evaluate(() => localStorage.removeItem('paying-in-lang-v1')); await g.reload(); await g.waitForTimeout(500); if (await lang() !== 'en-GB') g.fail('people from before Thai should stay in English');
+  },
+  async 'every Thai page and theme'() {
+    const g = await open('every Thai page and theme', '?lang=th'); await setup(g, { add: '2600' }); await g.waitForTimeout(900);
+    for (const k of ['pEnough', 'pStop', 'pAges', 'pLife', 'compare', 'pKeep', 'pPlans', 'pLeast', 'pMethod']) { await g.click('[data-pane=closer]'); await g.click(`#sheetIn [data-pane=${k}]`); await g.waitForTimeout(k === 'compare' ? 1800 : 500); await g.clean(k); await g.click('#sheetX'); }
+    for (const s of ['fantasy', 'dino', 'queenbee', 'space', 'wildlife']) { await g.evaluate(k => { const x = JSON.parse(localStorage['paying-in-stop-v4']); x.ui.skin = k; localStorage['paying-in-stop-v4'] = JSON.stringify(x); }, s); await g.reload(); await g.waitForTimeout(600); await g.click('#tabQ'); await g.waitForTimeout(300); await g.clean(s + ' in Thai'); }
+  },
   async 'weak plan'() {
     const g = await open('weak plan'); await setup(g, { age: '45', now: '1500', later: 'same', saved: '3000', place: 'mix', add: '200' });
     if (!/So far your money covers/.test(await g.text('#answer'))) g.fail('a weak plan should start with what’s covered'); if (!/under 0.1%/.test(await g.text('#answer'))) g.fail('the real chance has to stay visible');

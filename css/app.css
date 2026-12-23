@@ -1,6 +1,8 @@
 /* The page's own layout: strip and tabs, cards, number boxes, sheets, first questions. Colours come from the variables in
    styles.css or the theme; text is at least 4.5:1 and controls 3:1 in every look. */
 @font-face{font-family:"Nunito";font-style:normal;font-display:swap;font-weight:200 1000;src:url("../fonts/nunito.woff2") format("woff2");}
+/* Thai letters, inside the same family name so every rule and the graphs get them too */
+@font-face{font-family:"Nunito";font-style:normal;font-display:swap;font-weight:100 900;src:url("../fonts/noto-sans-thai-looped.woff2") format("woff2");unicode-range:U+0E00-0E7F;}
 :root:not([data-skin]):not([data-look="night"]){--muted:#5F7267;--keep-ink:#2F6F4F;}
 :root{--btn-ink:var(--surface);}
 .field label .hint{opacity:1;}
@@ -155,4 +157,13 @@ input[type=range]::-moz-range-track{height:10px;border-radius:5px;border:1px sol
 .rpgname,#rpgName,#rvIn h1,.setup h1,.qn,.rn{overflow-wrap:anywhere;hyphens:auto;}
 
 .big .gax,.big .gm span{font-size:14px;}
+
+/* language: two big choices on the welcome page, and a button at the top of every other page */
+.langs{display:flex;gap:8px;margin:0 0 14px;} .langs button{flex:1;min-height:48px;border:1.5px solid var(--muted);border-radius:16px;background:var(--surface);color:var(--ink);font-size:1.05rem;font-weight:700;cursor:pointer;} .langs button[aria-pressed="true"]{border:3px solid var(--keep-ink);background:var(--keep-soft);color:var(--on-pastel);}
+.langbtn{flex:none;min-width:44px;min-height:44px;margin-right:-6px;padding:0 6px;border:0;background:none;color:var(--keep-ink);font-size:.9rem;font-weight:800;cursor:pointer;}
+.big .strip .btn2{order:1;}
+/* Thai has marks above and below the letters, so lines need more room, and letters are never spread apart */
+:lang(th) *{letter-spacing:0 !important;} :lang(th) :is(h1,h2,.ansh,.note,.sm){text-wrap:pretty;} :lang(th) :is(h1,.ansh){text-wrap:balance;}
+:lang(th) :is(h1,h2,h2.big,.ansh,.rpgname,.schead,.dhead,.tile b,.who b,.pt b,.pt small,.go2 p,.path > div,.rk .rn,.field label,.pill,.cheerup,.tile > small){line-height:1.45;}
+.gm span{z-index:1;}
 #pSure .fig strong small{display:block;margin-top:2px;font-size:.8rem;font-weight:600;line-height:1.3;color:var(--muted);} #pSure .fig strong{overflow-wrap:anywhere;}

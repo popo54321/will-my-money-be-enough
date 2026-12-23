@@ -1,12 +1,12 @@
 # Notes for Claude Code
 
-> English only. This is where the calculator is worked on; Money Tracking has an older copy until the owner is happy with this one. Its `scripts/sync_retire.py` expects the old page, so rewrite it at the next sync (much of what it patched in, such as the app’s look, themes, saving and sharing, is now built in here).
+> English and Thai. This is where the calculator is worked on; Money Tracking has an older copy until the owner is happy with this one. Its `scripts/sync_retire.py` expects the old page, so rewrite it at the next sync (much of what it patched in, such as the app’s look, themes, saving and sharing, is now built in here).
 
 ## What this is
 A static, no-build web app: plain HTML, CSS and JavaScript. Read `README.md` first.
 
 ## Commands
-- `npm run check`: every text key the page uses exists. `npm test`: that, the maths against slow month-by-month sums, and twenty-one walks through the page.
+- `npm run check`: every text key the page uses exists, and Thai has every English text with the same {placeholders}. `npm test`: that, the maths against slow month-by-month sums, and the walks through the page.
 
 ## The owner’s decisions
 - **All 30 levels, adventurers, quests, themes and their names stay.** Layout may change; features may not disappear.
@@ -25,11 +25,20 @@ A static, no-build web app: plain HTML, CSS and JavaScript. Read `README.md` fir
 - **A weak plan (under 50%) is encouraged, not graded:** years covered first, real chance still visible, never “save double” first.
 - **Each level says three separate things:** a fun line per theme (`themes/lines.js`, never about money), one encouraging line per level (`mv.*`, never a claim about someone’s money), and their real numbers (`realLine()`). Names and pictures stay.
 - **What comes first:** a month that doesn’t balance, then expensive debt (`firstThing()`), then earning more and saving the extra (`openEarn()`; it leads with 10 or more years of work ahead, otherwise working longer does), then adding more. Never ask for more than someone has spare, and never tell a retired person to work or save more.
-- **Classic is the Financial theme;** the original look was removed at the owner’s request.
+- **Finance is the usual theme** (`financial`, called Classic until the owner renamed it); the original look was removed at the owner’s request.
 - **Large text:** `measure()` sets `html.big`; everything then stacks.
 - **Wording:** plain British English, short and specific, no sayings, no praise that isn’t earned. Say savings, add and stop work (not pot, invest, retire).
 - **Places:** the growth guess is the middle case and is never lowered to be safe (the futures add the bad years), never rank them, never suggest switching in a quest. Bitcoin starts at 6% a year, the owner's choice; growth is always before inflation, which is taken off once in the model.
-- British, plain English. Every visible text goes through `t('key')` in `js/i18n/en.js`. No jargon (“pot”, “today’s prices” need a plain hint).
+- British, plain English. Every visible text goes through `t('key')`, in both `js/i18n/en.js` and `th.js`. No jargon (“pot”, “today’s prices” need a plain hint).
+
+## Thai
+- **Language:** `themes/loader.js` picks it (saved in `paying-in-lang-v1`; `?lang=th` in a link picks it once), loads `js/i18n/th.js` and `themes/th.js`, and makes `window.MMA.text`. People with numbers from before Thai existed stay in English; new people get their phone’s language. `langBtn()` and `pickLang()` reload the page and come back to the same place (`comeBack()`).
+- **Written, not translated.** Follow the owner’s write-like-a-human-thai skill. Any change to an English text needs the Thai one too.
+- **Words a panel of seven simulated Thai readers settled on:** title เงินเราพอไหม?; stop work หยุดทำงาน (not เกษียณ, which appears once in the second question); เงินเก็บ (not เงินออม or พอร์ต); เก็บเพิ่มเดือนละ, หยุดเก็บเพิ่ม always in full; พอใช้ถึงอายุ {a}, never อยู่ได้ถึง; น่าจะ only for the 75% test, อาจ elsewhere; ช่วงแย่, กลางๆ, ช่วงดี (never ดวง); ราคาวันนี้ and ยอดในอนาคต (never ตัวเลขจริง); ดีแล้ว, พอได้, ควรดู (not พอใช้, which clashes with “money lasts”); ภารกิจ, แผน, ตัวละคร, เลเวล; เท่าไหร่. No ครับ or ค่ะ, and “คุณ” only when someone else is in the sentence. “เรา” is the page, except in the title.
+- **Slang (the owner’s rule):** lively slang is welcome, such as กินแซ่บ. In the Finance theme (การเงิน) and every text all themes share, everyone of any generation and background must understand it: no ภาษาลู and no slang from one group, fandom or game. The other five themes may use the slang of their own world, so Queen Bee is **ตัวแม่**, with มงลง, จึ้ง and เริ่ด. Cheeky is fine (กลิ้งขี้), and so are gendered jokes (หล่อเฉย). It goes in the fun lines, level names, a few encouraging lines and success messages. Never near results, chances, debt, insurance, illness, death, investments, form questions or people having a hard time (`mv.0`–`mv.3`, `mv.8`–`mv.10`).
+- **Example numbers** in Thai are ten times the English ones, because 1,500 a month means nothing in baht (`example()`).
+- **Thai facts:** money for parents is in the spending hint; public healthcare names บัตรทอง, ประกันสังคม and สิทธิข้าราชการ; พ.ร.บ. isn’t car insurance; income protection isn’t ประกันชดเชยรายได้; no scheme names or phone numbers nobody has checked.
+- **Layout:** Thai needs taller lines and no letter spacing (`:lang(th)` in `css/app.css`). Sentences are joined with a wider space, because Thai has no full stops. The loader keeps a few words from being split at the end of a line.
 
 ## Where things are in `js/app.js`
 - `parse()` → `settle()` (several places: totals from “saved” and “added a month”, shares from the split) → `makeModel()`/`run()` (steady growth, month by month) and `market()` (`js/sim.js`).
@@ -42,6 +51,7 @@ A static, no-build web app: plain HTML, CSS and JavaScript. Read `README.md` fir
 
 ## Gotchas
 - Never start a class or id with `adv`, `ad-`, `ads`, `banner` or `sponsor`: ad blockers hide them.
+- Names the page gives by itself (“My plan”) are saved as text: `OWN` and `named()` show them in the language in use, so keep `OWN` the same as the text files.
 - `js/sim.js` works a year at a time; `tests/sim.mjs` checks it. The first 1,000 futures and the seed match older versions.
 - Inside Money Tracking the page gets `?look=` and `?skin=`, no service worker, no theme picker, and saves files through `window.parent.mtCalcHost`.
 - `sw.js`: add new files to `CORE` and raise `VERSION`. Only touch caches starting `wmmbe-`; Money Tracking shares the site.

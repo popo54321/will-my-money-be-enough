@@ -1,5 +1,5 @@
-/* Picks the theme the app is using (?skin=…) and loads its names, words and pictures (themes/<skin>.js)
-   before the calculator starts. Without ?skin the calculator keeps its original look and adventurers. */
+/* Picks the language and the theme before the calculator starts, and loads them: Thai text (js/i18n/th.js, themes/th.js) if it's
+   needed, and the theme's names, words and pictures (themes/<skin>.js). window.MMA.text is what the page shows. */
 (function () {
   // the 30 levels in order (level 0 to 29), as app.js names them
   var KEYS = ['labour', 'wanderer', 'smith', 'miner', 'rat', 'innkeeper', 'bard', 'lord', 'pirate', 'hedge', 'mercenary',
@@ -7,22 +7,25 @@
     'priest', 'king', 'steward', 'general', 'archmage', 'emperor', 'god'];
   // a theme file calls this with its colours, words and its 30 levels: [name, description, picture (inside a 64×64 svg)]
   window.MMA.applyTheme = function (th) {
-    var t = window.MMA.i18n.en, icons = window.MMA.icons;
+    // a text missing in Thai falls back to English
+    var t = window.MMA.text = Object.assign({}, window.MMA.i18n.en, lang === 'th' ? window.MMA.i18n.th : null), icons = window.MMA.icons;
+    var own = lang === 'th' && window.MMA.themesTh[skin];
+    var w = own || { your: th.words.your, text: th.words.text, names: th.levels.map(function (lv) { return lv[0]; }), lines: window.MMA.lines[skin] };
     var set = function (k, v) { t[k] = v; if (t[k + '.f'] !== undefined) t[k + '.f'] = v; };
     th.levels.forEach(function (lv, i) {
-      set('rk.' + KEYS[i], lv[0]);
+      set('rk.' + KEYS[i], w.names[i]);
       // the fun line: just for fun, nothing about money (themes/lines.js)
-      set('rk.' + KEYS[i] + '.d', (window.MMA.lines[skin] || [])[i] || lv[1]);
+      set('rk.' + KEYS[i] + '.d', w.lines[i]);
       icons[KEYS[i]] = '<svg viewBox="0 0 64 64" aria-hidden="true">' + lv[2] + '</svg>';
     });
-    var god = th.levels[29][0], top = th.levels[28][0], zero = th.levels[0][0], w = th.words;
     Object.keys(w.text).forEach(function (k) { set(k, w.text[k]); });
-    set('quest.godTop', 'You’ve reached the very top. There’s nothing above ' + god + '.');
-    set('adv.comboGod', top + ', plus every check Healthy and savings that never shrink, even at 5 times the spending.');
-    set('m.p10', 'You meet ' + w.your + ' once every question is answered. ' + god + ', level 29, needs ' + top +
-      ' first, every check on Quests Healthy, and savings that never get smaller after you stop work, even if you spent 5 times as much. ' +
-      'Level 0, ' + zero + ', is for someone who plans to keep working and has nothing saved for when they can’t.');
+    var names = { your: w.your, god: w.names[29], top: w.names[28], zero: w.names[0] };
+    ['quest.godTop', 'adv.comboGod', 'm.p10'].forEach(function (k) {
+      set(k, t[k].replace(/\{(your|god|top|zero)\}/g, function (m, n) { return names[n]; }));
+    });
     t['adv.needAll'] = t['adv.needAll'].replace('in the Calculator', 'in My details');
+    // keep these words whole at the end of a line: phones may break them in two (\u2060 is an invisible “don't break here”)
+    if (lang === 'th') Object.keys(t).forEach(function (k) { t[k] = t[k].replace(/เท่า(?=ไหร่|กัน)|แค่(?=ไหน)|หยุด(?=ทำงาน)|เดือน(?=ละ)/g, function (m) { return m + '\u2060'; }); });
     window.MMA.theme = { tiers: th.tiers, godBg: th.godBg, labourBg: th.labourBg };
   };
   var SKINS = ['financial', 'queenbee', 'fantasy', 'dino', 'wildlife', 'space'];
@@ -34,6 +37,24 @@
   // Financial is the usual look
   if (SKINS.indexOf(skin) < 0) skin = 'financial';
   document.documentElement.setAttribute('data-skin', skin);
+  // The language someone picked. Otherwise English for people who used the page before it had Thai, and the phone's own language for new ones.
+  // ?lang=th in a link picks Thai once; the button at the top still changes it afterwards.
+  var LANG_KEY = 'paying-in-lang-v1', ok = function (l) { return l === 'th' || l === 'en'; }, lang = q.get('lang');
+  try {
+    if (ok(lang)){
+      localStorage.setItem(LANG_KEY, lang);
+      q.delete('lang'); history.replaceState(null, '', location.pathname + (String(q) ? '?' + q : '') + location.hash);
+    } else lang = localStorage.getItem(LANG_KEY);
+    if (!ok(lang) && localStorage.getItem('paying-in-stop-v4')) lang = 'en';
+  } catch (e) {}
+  if (!ok(lang)){
+    lang = /^th/i.test(navigator.language || '') ? 'th' : 'en';
+    // keep it: picking a theme saves the page's settings, and next time this person would look like someone from before Thai
+    try { localStorage.setItem(LANG_KEY, lang); } catch (e) {}
+  }
+  window.MMA.lang = lang;
+  document.documentElement.lang = lang === 'th' ? 'th' : 'en-GB';
+  if (lang === 'th') document.write('<script src="js/i18n/th.js"><\/script><script src="themes/th.js"><\/script>');
   // a classic script written here runs before app.js, which comes next in the page
   document.write('<script src="themes/' + skin + '.js"><\/script>');
   // the level picture pops whenever the level changes
