@@ -1,5 +1,5 @@
 // Will My Money Be Enough? - app logic: inputs, model, rendering, charts, Summary tab.
-// Text lives in js/i18n/en.js, class symbols in js/icons.js, styles in css/styles.css.
+// Text lives in js/i18n/en.js and th.js (themes/loader.js picks one), class symbols in js/icons.js, styles in css/styles.css.
 (function(){
   'use strict';
   const $ = id => document.getElementById(id);
@@ -10,14 +10,19 @@
   const GOAL = 100, MAX_AGE = 120, FH = 1200;
 
   /* ---------- text ---------- */
-  const TEXT = window.MMA.i18n.en;
+  const TEXT = window.MMA.text, LANG = window.MMA.lang, LOCALE = LANG === 'th' ? 'th-TH' : 'en-GB';
   function t(k, v){
     let s = TEXT[k];
     if (s === undefined) return k;
     if (v) s = s.replace(/\{(\w+)\}/g, (m, n) => (v[n] !== undefined && v[n] !== null) ? v[n] : '');
-    return s;
+    // “อายุ 80” stays together at the end of a line
+    return LANG === 'th' ? s.replace(/อายุ (?=\d)/g, 'อายุ\u00a0') : s;
   }
-  const join = arr => arr.filter(Boolean).join(' ');
+  // names the page gives by itself, in both languages: shown in the language in use, while names people typed are left alone
+  const OWN = {'jr.first': ['My plan', 'แผนของฉัน'], 'q.other.name': ['Pension or other income', 'บำนาญหรือรายได้อื่น']};
+  const named = s => { const k = Object.keys(OWN).find(x => OWN[x].includes(s)); return k ? t(k) : s; };
+  // Thai has no full stops, so a wider space shows where one sentence ends and the next begins
+  const join = (arr, sep) => arr.filter(Boolean).join(sep || (LANG === 'th' ? '\u2002' : ' '));
   const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   function applyStatic(){
     document.title = t('title');
@@ -384,6 +389,8 @@
   function compact(v){
     const a = Math.abs(v), s = v < 0 ? '−' : '';
     const r = x => String(Math.round(x * 10) / 10);
+    // Thai says 1.5 ล้าน; smaller amounts are easier to read as plain numbers
+    if (LANG === 'th') return s + (a >= 1e9 ? r(a / 1e9) + ' พันล้าน' : a >= 1e6 ? r(a / 1e6) + ' ล้าน' : num(+a.toPrecision(3)));
     if (a >= 1e9) return s + r(a / 1e9) + 'bn';
     if (a >= 1e6) return s + r(a / 1e6) + 'm';
     if (a >= 1e3) return s + r(a / 1e3) + 'k';
@@ -391,16 +398,17 @@
   }
   // pctG: growth rates, always with two decimals
   const pct = v => (Math.round(v * 1000) / 10) + '%', pctG = v => (v * 100).toFixed(2) + '%', pct2 = v => (Math.round(v * 10000) / 100) + '%';
+  const months = n => t(n === 1 ? 'dur.m1' : 'dur.m', {n});
   function dur(m){
     const y = Math.floor(m / 12), mo = m % 12;
     const parts = [];
-    if (y) parts.push(y + (y === 1 ? ' year' : ' years'));
-    if (mo) parts.push(mo + (mo === 1 ? ' month' : ' months'));
-    return parts.join(' ') || 'no time';
+    if (y) parts.push(t(y === 1 ? 'dur.y1' : 'dur.y', {n: y}));
+    if (mo) parts.push(months(mo));
+    return parts.join(' ') || t('dur.0');
   }
   function ageText(m, p){
     const total = p.age * 12 + m, y = Math.floor(total / 12), mo = total % 12;
-    return 'age ' + y + (mo ? ' and ' + mo + (mo === 1 ? ' month' : ' months') : '');
+    return mo ? t('dur.ageM', {a: y, m: months(mo)}) : t('dur.age', {a: y});
   }
   const capFirst = s => s.charAt(0).toUpperCase() + s.slice(1);
   const ageAt = (m, p) => Math.floor(p.age + m / 12);
@@ -790,7 +798,7 @@
       parts.push(t('r.spend', {s: mon(p, q.spendA[H], H), inc: q.inc[H] > 0 ? t('r.inc', {i: mon(p, q.inc[H], H)}) : '', w: mon(p, q.wd[H], H), tax: p.tax > 0 ? t('r.tax') : ''}));
       p.incomes.forEach(ic => {
         const sm = incStartMonth(ic, p);
-        if (sm > H) parts.push(t(ic.who === 'partner' ? 'r.incLaterP' : 'r.incLater', {name: ic.name || t('otherIncome'), amt: mon(p, ic.amt, sm), a: ic.from}));
+        if (sm > H) parts.push(t(ic.who === 'partner' ? 'r.incLaterP' : 'r.incLater', {name: named(ic.name) || t('otherIncome'), amt: mon(p, ic.amt, sm), a: ic.from}));
       });
       parts = parts.concat(how);
       if (q.wd[H] > 0 && q.wd[H] <= div) parts.push(t('r.divCover'));
@@ -1302,7 +1310,7 @@
     const wrap = document.createElement('div');
     wrap.style.cssText = 'position:fixed;left:-12000px;top:0;width:' + (short ? 720 : 1600) + 'px;padding:24px 28px 28px;background:' + bg + ';';
     const head = document.createElement('div');
-    const date = '<p class="note" style="margin:6px 0 0">' + esc(t('pdf.date', {d: new Date().toLocaleDateString('en-GB', {day: 'numeric', month: 'long', year: 'numeric'})})) + '</p>';
+    const date = '<p class="note" style="margin:6px 0 0">' + esc(t('pdf.date', {d: new Date().toLocaleDateString(LOCALE, {day: 'numeric', month: 'long', year: 'numeric'})})) + '</p>';
     if (short) head.innerHTML = '<div class="hero">' + document.querySelector('.hero').innerHTML + '</div>' + date + '<p class="heads" style="margin:10px 0 0">' + esc(t('heads')) + '</p>';
     else {
       head.style.cssText = 'display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:40px;align-items:center;';
@@ -1888,7 +1896,7 @@
     const rv = [];
     if (R.keep.out !== null && (R.forever || R.keep.out <= end)) rv.push({x: at(R.keep.out), label: t('ch.runsOut'), color: C.keep});
     if (N < p.years && R.stopRes.out !== null && (R.forever || R.stopRes.out <= end)) rv.push({x: at(R.stopRes.out), label: t('ch.runsOut'), color: C.stop});
-    p.incomes.forEach(ic => { const sm = incStartMonth(ic, p); if (sm > H && sm < end) rv.push({x: at(sm), label: (ic.name || t('otherIncome')).slice(0, 12), color: C.coast}); });
+    p.incomes.forEach(ic => { const sm = incStartMonth(ic, p); if (sm > H && sm < end) rv.push({x: at(sm), label: (named(ic.name) || t('otherIncome')).slice(0, 12), color: C.coast}); });
     retChart.$mk = {tagText: C.surface, labelBg: C.bg, vlines: rv,
       hlines: p.legacy > 0 && !R.forever ? [{y: dsp(p, p.legacy, end), color: C.coast, label: t('ch.toLeave'), dash: [2, 4]}] : []};
     retChart.update('none');
@@ -2046,13 +2054,14 @@
   function paintStrip(){
     const el = $('strip'), n = sum0 ? sum0.n : null, p = state.p;
     let right = '';
+    const lb = langBtn();
     if (st0) right = weak() ? t('strip.to', {a: ageOut(st0.mid) || '100+'}) : pc(st0.chance);
     const jr = '<button type="button" class="jbtn" id="jBtn" aria-label="' + esc(t('jr.h')) + '" title="' + esc(t('jr.h')) + '">☰</button>';
     if (n === null){
       const left = setsLeft(), i = left.findIndex(x => x.length);
-      el.innerHTML = jr + '<button type="button" class="who" data-go="q">' + ic(null) + '<b>' + esc(t('who.h')) + '<small>' + esc(p.spend > 0 || p.noRetire ? t('who.left', {i: i < 0 ? 3 : i + 1, n: i <= 0 ? 3 : left[i].length}) : t('who.spend')) + '</small></b></button><button type="button" class="btn2" id="carryOn">' + esc(t(ui.step ? 'who.go' : 'who.go')) + '</button>';
+      el.innerHTML = jr + '<button type="button" class="who" data-go="q">' + ic(null) + '<b>' + esc(t('who.h')) + '<small>' + esc(p.spend > 0 || p.noRetire ? t('who.left', {i: i < 0 ? 3 : i + 1, n: i <= 0 ? 3 : left[i].length}) : t('who.spend')) + '</small></b></button><button type="button" class="btn2" id="carryOn">' + esc(t('who.go')) + '</button>' + lb;
     } else {
-      el.innerHTML = jr + '<button type="button" class="who" data-go="q">' + ic(n) + '<b>' + esc(t('rk.' + RANKS[n].k)) + '<small>' + esc(t('lvl', {n}) + (weak() ? ' · ' + t('who.begun') : '')) + '</small></b></button><strong>' + esc(right) + '</strong>';
+      el.innerHTML = jr + '<button type="button" class="who" data-go="q">' + ic(n) + '<b>' + esc(t('rk.' + RANKS[n].k)) + '<small>' + esc(t('lvl', {n}) + (weak() ? ' · ' + t('who.begun') : '')) + '</small></b></button><strong>' + esc(right) + '</strong>' + lb;
     }
   }
   const TILES = [['start', 'n.start'], ['X', 'n.add'], ['retire', 'n.retire'], ['spend', 'n.spend']];
@@ -2067,11 +2076,11 @@
       (trial.place ? '<span class="tag2">' + esc(t('trying')) + '</span>' : '<i aria-hidden="true">✎</i>') + '</button>';
     // what's been added, each one opening where it lives
     const add = [];
-    p.incomes.forEach(x => add.push(['fInc', t('ad.inc', {n: x.name || t('otherIncome'), x: money(x.amt), a: x.from})]));
+    p.incomes.forEach(x => add.push(['fInc', t('ad.inc', {n: named(x.name) || t('otherIncome'), x: money(x.amt), a: x.from})]));
     p.oneoffs.forEach(x => add.push(['fOne', t(x.amt < 0 ? 'ad.out' : 'ad.in', {n: x.name || t(x.amt < 0 ? 'ad.cost' : 'ad.gift'), x: money(Math.abs(x.amt)), a: x.age})]));
     p.steps.forEach(x => add.push(['fSteps', t('ad.step', {x: money(x.amt), a: x.age})]));
     if (p.two) add.push(['fTwo', t('ad.two')]);
-    $('added').innerHTML = add.map(([f, x]) => '<button type="button" data-fold="' + f + '">' + esc(x) + ' ✎</button>').join('');
+    $('added').innerHTML = add.map(([f, x]) => '<button type="button" data-fold="' + f + '">' + esc(x) + '\u00a0✎</button>').join('');
     $('exBar').hidden = !ui.example;
   }
   // the steps with their chances, evenly spaced under the graph
@@ -2419,7 +2428,7 @@
   // what someone's own numbers say, kept apart from the adventurer's fun line: always written from what they typed
   function realLine(){
     if (!state || !sum0 || sum0.n === null) return '';
-    const p = state.p, ft = firstThing(), parts = [t(p.X > 0 ? 'rl.save' : 'rl.have', {a: money(p.start), m: money(p.X)})];
+    const p = state.p, ft = firstThing(), parts = [t(p.X > 0 ? (p.start > 0 ? 'rl.save' : 'rl.add') : 'rl.have', {a: money(p.start), m: money(p.X)})];
     if (st0) parts.push(weak() ? t('rl.cover', {y: yearsTxt(Math.max(0, Math.min(st0.mid, 200) - p.retire))}) : t('rl.chance', {c: pc(st0.chance)}));
     parts.push(ft ? ft.h + '.' : t('rl.good', {g: sum0.cnt.good, n: sum0.cnt.good + sum0.cnt.ok + sum0.cnt.bad}));
     return join(parts);
@@ -2704,13 +2713,13 @@
     if (!x){ x = {id: 'j' + Date.now().toString(36), name: name || t('jr.first')}; j.list.push(x); j.cur = x.id; }
     if (name) x.name = name;
     x.raw = readRaw(); x.answers = ui.answers; x.met = ui.met; x.months = ui.months; x.at = Date.now();
-    x.n = sum0 ? sum0.n : null; x.c = st0 ? (weak() ? t('strip.to', {a: ageOut(st0.mid) || '100+'}) : pc(st0.chance)) : '';
+    x.n = sum0 ? sum0.n : null; x.c = st0 ? (weak() ? 'to ' + (ageOut(st0.mid) || '100+') : pc(st0.chance)) : '';
     saveJ(j);
   }
   function openJourneys(){
     keepJourney();
     const j = loadJ();
-    openSheet('jr', t('jr.h'), '<p class="note">' + esc(t('jr.s')) + '</p>' + j.list.map(x => '<div class="jrow' + (x.id === j.cur && !ui.example ? ' on' : '') + '"><button type="button" class="jgo" data-jgo="' + x.id + '">' + ic(x.n) + '<span><b>' + esc(x.name) + '</b><small>' + esc(join([x.c, x.id === j.cur && !ui.example ? t('jr.now') : new Date(x.at || 0).toLocaleDateString('en-GB', {day: 'numeric', month: 'short'})]).replace(' ', ' · ')) + '</small></span></button><button type="button" class="xbtn" data-jname="' + x.id + '" aria-label="' + esc(t('jr.name', {n: x.name})) + '">✎</button><button type="button" class="xbtn" data-jrm="' + x.id + '" aria-label="' + esc(t('jr.del', {n: x.name})) + '">🗑</button></div>').join('') +
+    openSheet('jr', t('jr.h'), '<p class="note">' + esc(t('jr.s')) + '</p>' + j.list.map(x => '<div class="jrow' + (x.id === j.cur && !ui.example ? ' on' : '') + '"><button type="button" class="jgo" data-jgo="' + x.id + '">' + ic(x.n) + '<span><b>' + esc(named(x.name)) + '</b><small>' + esc(join([String(x.c || '').replace(/^to (.+)$/, (m, a) => t('strip.to', {a})), x.id === j.cur && !ui.example ? t('jr.now') : new Date(x.at || 0).toLocaleDateString(LOCALE, {day: 'numeric', month: 'short'})], ' · ')) + '</small></span></button><button type="button" class="xbtn" data-jname="' + x.id + '" aria-label="' + esc(t('jr.name', {n: named(x.name)})) + '">✎</button><button type="button" class="xbtn" data-jrm="' + x.id + '" aria-label="' + esc(t('jr.del', {n: named(x.name)})) + '">🗑</button></div>').join('') +
       '<button type="button" class="addbtn" id="jNew">' + esc(t('jr.new')) + '</button><button type="button" class="addbtn plain" id="jCopy">' + esc(t('jr.copy')) + '</button>', {again: openJourneys});
   }
   function goJourney(id){
@@ -2725,7 +2734,7 @@
     writeRaw(null);
   }
   const askName = (id, name) => openSheet('nm', t('jr.rename'), '<input class="bignum txt" id="nmIn" maxlength="40" autocomplete="off" aria-label="' + esc(t('jr.rename')) + '" value="' + esc(name).replace(/"/g, '&quot;') + '"><div class="btns"><button type="button" class="bigbtn" data-nm="' + id + '">' + esc(t('save')) + '</button></div>', {focus: 'nmIn'});
-  const askDel = x => openSheet('dl', t('jr.del', {n: x.name}), '<p>' + esc(t('jr.del.s')) + '</p><div class="btns"><button type="button" class="bigbtn warnb" data-jdel="' + x.id + '">' + esc(t('jr.del.b')) + '</button><button type="button" class="btn2 lg" id="sheetNo">' + esc(t('jr.keep')) + '</button></div>');
+  const askDel = x => openSheet('dl', t('jr.del', {n: named(x.name)}), '<p>' + esc(t('jr.del.s')) + '</p><div class="btns"><button type="button" class="bigbtn warnb" data-jdel="' + x.id + '">' + esc(t('jr.del.b')) + '</button><button type="button" class="btn2 lg" id="sheetNo">' + esc(t('jr.keep')) + '</button></div>');
   function delJourney(id){
     const j = loadJ(), mine = j.cur === id; j.list = j.list.filter(x => x.id !== id); if (mine) j.cur = null; saveJ(j);
     if (!mine) return openJourneys2();
@@ -2746,7 +2755,7 @@
     const heroPic = document.querySelector('#stash .hero svg').outerHTML;
     if (ui.step === 0){
       const js = loadJ().list;
-      el.innerHTML = '<div class="welcome"><div class="wpic">' + heroPic + '</div><h1 id="qH" tabindex="-1">' + esc(t('wel.h')) + '</h1><p>' + esc(t('wel.s', {n: QN})) + '</p>' +
+      el.innerHTML = '<div class="welcome"><div class="langs" role="group" aria-label="ภาษา / Language">' + LANGS.map(([k, n]) => '<button type="button" data-lang="' + k + '" lang="' + k + '" aria-pressed="' + (k === LANG) + '">' + n + '</button>').join('') + '</div><div class="wpic">' + heroPic + '</div><h1 id="qH" tabindex="-1">' + esc(t('wel.h')) + '</h1><p>' + esc(t('wel.s', {n: QN})) + '</p>' +
         (IN_APP ? '' : '<h2>' + esc(t('wel.theme')) + '</h2><div class="skins" id="skinPick"></div>') + '<button type="button" class="bigbtn" id="qNext">' + esc(t('wel.go')) + '</button>' +
         (js.length ? '<button type="button" class="linkbtn ctr" id="qSaved">' + esc(t('wel.saved')) + '</button>' : '<button type="button" class="linkbtn ctr" id="qEx">' + esc(t('wel.ex')) + '</button>') + '<p class="sm ctr">' + esc(t('heads.short')) + ' ' + esc(t('wel.priv')) + '</p></div>';
       if (!IN_APP) drawSkins($('skinPick'));
@@ -2760,14 +2769,14 @@
         q = t(A.stopped ? 'q.laterS' : 'q.later'); h = t('q.later.s', {x: money(A.now || 0)}); const o = [['same', A.now], ['less', tidy(A.now * 0.8)], ['more', tidy(A.now * 1.2)]];
         b = o.map(([k, v]) => choice(k, t('q.later.' + k), t('q.month', {x: money(v)}), A.laterK === k)).join('') + choice('own', t('q.later.own'), '', A.laterK === 'own') + (A.laterK === 'own' ? bigIn('qIn', A.later) : '');
       }
-      if (s === 'saved'){ q = t('q.start'); h = t('q.start.s'); b = bigIn('qIn', A.saved) + '<p class="sm">' + esc(t('q.rough')) + '</p>' + (IN_APP ? '<div id="appPot"></div>' : ''); }
+      if (s === 'saved'){ q = t(A.stopped ? 'q.startS' : 'q.start'); h = t(A.stopped ? 'q.startS.s' : 'q.start.s'); b = bigIn('qIn', A.saved) + '<p class="sm">' + esc(t('q.rough')) + '</p>' + (IN_APP ? '<div id="appPot"></div>' : ''); }
       if (s === 'where'){
         q = t('pl.q'); h = t(A.saved > 0 ? 'q.where.s' : 'q.where.s0');
         b = A.place === 'split' ? '<div id="spBox"></div><button type="button" class="linkbtn" data-ch="one">' + esc(t('sp.one')) + '</button>' : placeList(A.place) + '<button type="button" class="prow" data-ch="split"><span class="pi" aria-hidden="true">🧺</span><span class="pt"><b>' + esc(t('pl.many')) + '</b><small>' + esc(t('pl.many.d')) + '</small></span><i>›</i></button>' + '<button type="button" class="prow' + (A.place === 'own' ? ' on' : '') + '" data-ch="own"><span class="pi" aria-hidden="true">✎</span><span class="pt"><b>' + esc(t('pl.own')) + '</b><small>' + esc(t('pl.own.d')) + '</small></span></button>' + (A.place === 'own' ? '<label class="mini"><span>' + esc(t('sp.g')) + ' (%)</span><input class="bignum sm2" id="qOwn" inputmode="decimal" autocomplete="off" value="' + (A.own || '') + '"></label>' : '') + '<button type="button" class="prow' + (A.place === 'unsure' ? ' on' : '') + '" data-ch="unsure"><span class="pi" aria-hidden="true">🤔</span><span class="pt"><b>' + esc(t('pl.unsure')) + '</b><small>' + esc(t('pl.unsure.d')) + '</small></span></button><p class="sm">' + esc(t('pl.note')) + '</p>';
       }
       if (s === 'add'){ q = t('q.add'); h = t('q.add.s'); b = bigIn('qIn', A.add) + '<p class="sm" id="qYear"></p>'; }
-      if (s === 'other'){ q = t(A.stopped ? 'q.otherS' : 'q.other'); h = t('q.other.s'); b = choice('no', t('no'), '', A.other === 'no') + choice('unsure', t('q.other.unsure'), t('q.other.unsure.s'), A.other === 'unsure') + choice('yes', t('yes'), '', A.other === 'yes') + (A.other === 'yes' ? '<div class="mini2"><label class="mini"><span>' + esc(t('q.other.amt')) + '</span><input class="bignum sm2" id="qAmt" inputmode="numeric" autocomplete="off" value="' + (A.otherAmt ? num(A.otherAmt) : '') + '"></label><label class="mini"><span>' + esc(t('q.other.age')) + '</span><input class="bignum sm2" id="qAge" inputmode="numeric" autocomplete="off" value="' + (A.otherAge || '') + '"></label></div><p class="md"><b>' + esc(t('q.other.up')) + '</b></p><p class="sm">' + esc(t('q.other.up.s')) + '</p><div class="mini2">' + choice('upYes', t('yes'), '', A.otherUp === true) + choice('upNo', t('no'), '', A.otherUp === false) + '</div>' : ''); }
-      el.innerHTML = '<div class="qwrap"><div class="prog"><button type="button" class="linkbtn" id="qBack">‹ ' + esc(t('back')) + '</button>' + Array.from({length: QN}, (_, k) => '<i class="' + (k < i ? 'on' : '') + '"></i>').join('') + '<span>' + esc(t('q.of', {i, n: QN})) + '</span></div><h1 id="qH" tabindex="-1">' + esc(q) + '</h1><p class="note">' + esc(h) + '</p>' + b + '<p class="warn" id="qErr" role="alert"></p><button type="button" class="bigbtn" id="qNext">' + esc(t(i === QN ? 'q.end' : 'next')) + '</button></div>';
+      if (s === 'other'){ q = t(A.stopped ? 'q.otherS' : 'q.other'); h = t('q.other.s'); b = choice('no', t('haveNot'), '', A.other === 'no') + choice('unsure', t('q.other.unsure'), t('q.other.unsure.s'), A.other === 'unsure') + choice('yes', t('have'), '', A.other === 'yes') + (A.other === 'yes' ? '<div class="mini2"><label class="mini"><span>' + esc(t('q.other.amt')) + '</span><input class="bignum sm2" id="qAmt" inputmode="numeric" autocomplete="off" value="' + (A.otherAmt ? num(A.otherAmt) : '') + '"></label><label class="mini"><span>' + esc(t('q.other.age')) + '</span><input class="bignum sm2" id="qAge" inputmode="numeric" autocomplete="off" value="' + (A.otherAge || '') + '"></label></div><p class="md"><b>' + esc(t('q.other.up')) + '</b></p><p class="sm">' + esc(t('q.other.up.s')) + '</p><div class="mini2">' + choice('upYes', t('yes'), '', A.otherUp === true) + choice('upNo', t('no'), '', A.otherUp === false) + '</div>' : ''); }
+      el.innerHTML = '<div class="qwrap"><div class="prog"><button type="button" class="linkbtn" id="qBack">‹ ' + esc(t('back')) + '</button>' + Array.from({length: QN}, (_, k) => '<i class="' + (k < i ? 'on' : '') + '"></i>').join('') + '<span>' + esc(t('q.of', {i, n: QN})) + '</span>' + langBtn() + '</div><h1 id="qH" tabindex="-1">' + esc(q) + '</h1><p class="note">' + esc(h) + '</p>' + b + '<p class="warn" id="qErr" role="alert"></p><button type="button" class="bigbtn" id="qNext">' + esc(t(i === QN ? 'q.end' : 'next')) + '</button></div>';
       if (s === 'where' && A.place === 'split'){ spDone = true; if (!sp) sp = A.split || [{p: 'world', a: A.saved || 0, m: A.add || 0}, {p: 'bank', a: 0, m: 0}]; drawSplit(); }
     }
     el.scrollTop = 0; const f = $('qIn'); if (f) f.focus(); else $('qH').focus({preventScroll: true});
@@ -2801,6 +2810,14 @@
     if (STEPS[ui.step] === 'add' && (A.place === 'split' || A.stopped)) ui.step++;
     saveStep();
   }
+  // what's in the boxes but not yet confirmed with Next, kept while the page changes language
+  function keepTyped(){
+    const v = id => $(id) ? parseFloat($(id).value.replace(/[^0-9.\-]/g, '')) : NaN, s = STEPS[ui.step], A = ui.a, x = v('qIn');
+    const k = {age: 'age', retire: A.never ? 'last' : 'retire', now: 'now', later: 'later', saved: 'saved', add: 'add'}[s];
+    if (k && isFinite(x)) A[k] = x;
+    if (s === 'where'){ if (isFinite(v('qOwn'))) A.own = v('qOwn'); if (A.place === 'split') A.split = sp; }
+    if (s === 'other'){ if (v('qAmt') > 0) A.otherAmt = v('qAmt'); if (v('qAge') > 0) A.otherAge = v('qAge'); }
+  }
   function saveStep(){ saveAll(); drawStep(); }
   function finishSetup(){
     const A = ui.a;
@@ -2816,6 +2833,8 @@
   }
   function example(){
     ui.example = true; ui.done = false; writeRaw(null); setIn('sSpend', '1,900'); ui.tab = 'plan';
+    // 1,500 a month means nothing in baht: the same example, ten times as large
+    if (LANG === 'th') ['start', 'monthly', 'spend', 'sSpend'].forEach(k => setIn(k, num(parse(readRaw())[k === 'monthly' ? 'X' : k] * 10)));
     closeSetup(); applyTab(); render(); window.scrollTo(0, 0);
   }
 
@@ -2831,7 +2850,7 @@
   function drawSet(){
     putBack();
     const el = $('setup'); el.hidden = false; document.body.classList.add('noscroll');
-    el.innerHTML = '<div class="qwrap"><div class="prog"><button type="button" class="linkbtn" id="setX">' + esc(t('set.x')) + '</button>' + [0, 1, 2].map(k => '<i class="' + (k < setNo ? 'on' : (k === setNo ? 'half' : '')) + '"></i>').join('') + '<span>' + esc(t('set.of', {i: setNo + 1})) + '</span></div><div class="wpic small">' + ICONS.unknown + '</div><h1 id="qH" tabindex="-1">' + esc(t('set.' + setNo)) + '</h1><p class="note">' + esc(t('set.' + setNo + '.s') + (setNo ? '' : ' ' + t('priv'))) + '</p><div id="setIn"></div>' +
+    el.innerHTML = '<div class="qwrap"><div class="prog"><button type="button" class="linkbtn" id="setX">' + esc(t('set.x')) + '</button>' + [0, 1, 2].map(k => '<i class="' + (k < setNo ? 'on' : (k === setNo ? 'half' : '')) + '"></i>').join('') + '<span>' + esc(t('set.of', {i: setNo + 1})) + '</span>' + langBtn() + '</div><div class="wpic small">' + ICONS.unknown + '</div><h1 id="qH" tabindex="-1">' + esc(t('set.' + setNo)) + '</h1><p class="note">' + esc(t('set.' + setNo + '.s') + (setNo ? '' : ' ' + t('priv'))) + '</p><div id="setIn"></div>' +
       '<p class="warn" id="qErr" role="alert"></p><button type="button" class="bigbtn" id="setGo">' + esc(t(setNo === 2 ? 'set.end' : 'set.next')) + '</button></div>';
     const owes = !!(g0('sDebtPay') || g0('sDebt'));
     SETS[setNo].forEach((id, k) => {
@@ -2858,11 +2877,42 @@
     ui.met = true; saveAll(); keepJourney();
     const j = loadJ(), x = j.list.find(y => y.id === j.cur);
     $('setup').innerHTML = '<div class="welcome"><p>' + esc(t('rv.you')) + '</p><div class="wpic pop" style="background:' + tierBg(n) + '">' + ICONS[RANKS[n].k] + '</div><h1 id="qH" tabindex="-1">' + esc(t('rk.' + RANKS[n].k)) + '</h1><p class="lvl">' + esc(t('lvl', {n})) + '</p><p>' + esc(t('rk.' + RANKS[n].k + '.d')) + '</p><p class="cheerup">' + esc(t('mv.' + n)) + '</p><p class="real">' + esc(realLine()) + '</p>' +
-      (ui.example ? '' : '<label class="mini" style="text-align:left"><span>' + esc(t('rv.name')) + '</span><input class="bignum txt" id="rvName" maxlength="40" autocomplete="off" value="' + esc(x ? x.name : t('jr.first')).replace(/"/g, '&quot;') + '"><span class="sm">' + esc(t('priv.name')) + '</span></label>') +
+      (ui.example ? '' : '<label class="mini" style="text-align:left"><span>' + esc(t('rv.name')) + '</span><input class="bignum txt" id="rvName" maxlength="40" autocomplete="off" value="' + esc(x ? named(x.name) : t('jr.first')).replace(/"/g, '&quot;') + '"><span class="sm">' + esc(t('priv.name')) + '</span></label>') +
       '<button type="button" class="bigbtn" id="rvQ">' + esc(t('rv.quest')) + '</button><button type="button" class="linkbtn ctr" id="rvP">' + esc(t('rv.plan')) + '</button></div>';
     $('setup').scrollTop = 0; $('qH').focus({preventScroll: true});
   }
   function endReveal(tab){ const i = $('rvName'); if (i) keepJourney(i.value.trim() || undefined); closeSetup(); showTab(tab); paint(); }
+
+  /* ---------- language ---------- */
+  const LANGS = [['th', 'ไทย'], ['en', 'English']], BACK = 'paying-in-back-v1';
+  // the button always names the other language, in that language
+  function langBtn(){
+    const th = LANG === 'th';
+    return '<button type="button" class="langbtn" data-lang="' + (th ? 'en' : 'th') + '" lang="' + (th ? 'en' : 'th') + '" aria-label="' + (th ? 'Change to English' : 'เปลี่ยนเป็นภาษาไทย') + '">' + (th ? 'EN' : 'ไทย') + '</button>';
+  }
+  // the page opens again in the other language, at the same place
+  function pickLang(k){
+    if (k === LANG) return;
+    if (STEPS[ui.step] && !$('setup').hidden) keepTyped();
+    saveAll();
+    try {
+      localStorage.setItem('paying-in-lang-v1', k);
+      sessionStorage.setItem(BACK, JSON.stringify({tab: ui.tab, y: window.scrollY, ex: ui.example, set: $('setIn') ? setNo : null, plan: ui.example ? readRaw() : null}));
+    } catch(e){}
+    location.reload();
+  }
+  function comeBack(){
+    let b = null;
+    try { b = JSON.parse(sessionStorage.getItem(BACK) || 'null'); sessionStorage.removeItem(BACK); } catch(e){}
+    if (!b) return false;
+    if (b.ex){ example(); if (b.plan) writeRaw(b.plan); }
+    else if (!ui.done) return false;
+    if (TABS[b.tab]) ui.tab = b.tab;
+    applyTab(); render(); if (ui.tab === 'q') later();
+    if (b.set !== null && b.set !== undefined){ setNo = b.set; drawSet(); }
+    window.scrollTo(0, b.y || 0);
+    return true;
+  }
 
   /* ---------- themes ---------- */
   // each theme's own art and name, read from its file without switching to it
@@ -2921,6 +2971,7 @@
     on('copySave', copySave); on('copyLoad', () => $('copyFile').click()); on('copyFile', () => { const f = $('copyFile').files[0]; if (f) copyLoad(f); $('copyFile').value = ''; }, 'change');
     on('showGood', () => { showGood = !showGood; sortChecks(); });
     on('exStart', () => { blankPlan(); render(); openSetup(); });
+    $('langSeg').innerHTML = LANGS.map(([k, n]) => '<button type="button" data-lang="' + k + '" lang="' + k + '" aria-pressed="' + (k === LANG) + '">' + n + '</button>').join('');
     if (IN_APP) $('skinRow').hidden = true; else drawSkins($('skinSeg'));
     // the savings graph: press, drag or point to see an age
     const grMove = e => { const el = e.target.closest && e.target.closest('#grPlot'); if (!el || !grNow || (e.type === 'pointermove' && e.pointerType !== 'mouse' && !e.buttons)) return; const b = el.getBoundingClientRect(); graphAt(grNow.p.age + ((e.clientX - b.left) / b.width * 100 - 2) / 94 * Math.max(1, 100 - grNow.p.age)); };
@@ -2973,6 +3024,7 @@
       if (d.jdel) return delJourney(d.jdel);
       if (d.month !== undefined){ ui.months.push(d.month === 'past' ? 'before-' + ui.months.length : new Date().toISOString().slice(0, 7)); saveAll(); return renderSmall(state.p); }
       if (d.skin !== undefined) return pickSkin(d.skin);
+      if (d.lang !== undefined) return pickLang(d.lang);
       if (d.ch){
         const A = ui.a, s = STEPS[ui.step];
         if (s === 'retire'){ A.never = d.ch === 'never' && !A.never; A.stopped = d.ch === 'stopped' && !A.stopped; return A.stopped ? stepNext() : saveStep(); }
@@ -3003,6 +3055,7 @@
   // what to show when the page opens: the plan, or the first questions
   function start(){
     measure();
+    if (comeBack()) return;
     applyTab();
     if (ui.done){ if (!loadJ().list.length) keepJourney(t('jr.first')); if (loadJ().list.length > 1) openJourneys(); return; }
     openSetup();
@@ -3025,6 +3078,8 @@
   // money in several places takes longer to work out, so wait for a pause in the typing instead of redoing it for every key
   let typing = null;
   const renderSoon = () => { clearTimeout(typing); if (state && state.p.hold) typing = setTimeout(render, 350); else render(); };
+  // Thai number keys: ๑๒๓ counts as 123
+  document.addEventListener('input', e => { const el = e.target; if (/numeric|decimal/.test(el.inputMode) && /[๐-๙]/.test(el.value)) el.value = el.value.replace(/[๐-๙]/g, c => c.charCodeAt(0) - 0xE50); }, true);
   document.addEventListener('input', e => { if (e.target.matches('[data-save]')) renderSoon(); });
   document.addEventListener('change', e => { if (e.target.matches('select[data-save], input[type=checkbox][data-save]')) render(); });
   document.addEventListener('focusout', e => {

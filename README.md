@@ -7,7 +7,9 @@ A friendly, gamified money planner for a phone. Eight quick questions give a fir
 - **Quests:** your adventurer, both ladders, the next quest and why you’re at this level.
 - **Where the money is:** 14 ready choices from bank savings to Bitcoin, your own percentage, or as many places as you like, each with its own amount, monthly top-up and rule for when to stop adding.
 - **A weak plan** gets a different first page: how many years are covered so far, the next step, and small things that help.
-- **Journeys:** several named plans, kept on the phone, with a copy you can save and load. Six themes; Financial is the usual look and is called Classic.
+- **Journeys:** several named plans, kept on the phone, with a copy you can save and load. Six themes; Finance is the usual look.
+
+- **Thai and English:** chosen on the first page, and changed with the button at the top of every page after that. The answers and the page you’re on stay as they were.
 
 It’s for fun and exploring, not financial advice. The maths is real, but it runs on guesses about the future that the user chooses.
 
@@ -20,8 +22,8 @@ No build step. Serve the folder with `npm start`, or host it anywhere static (Gi
 ```bash
 npm install                      # first time only
 npx playwright install chromium  # first time only, for the browser test
-npm run check                    # every text the page uses exists
-npm test                         # the check, the maths, and twenty-one walks through the page
+npm run check                    # every text the page uses exists, in both languages
+npm test                         # the check, the maths, and the walks through the page
 ```
 
 ## Files
@@ -32,10 +34,13 @@ npm test                         # the check, the maths, and twenty-one walks th
 | `js/app.js` | Inputs, the steady-growth model, levels and quests, the page itself |
 | `js/sim.js` | The market test: 10,000 futures, splits and stop rules |
 | `js/places.js` | Growth and bumpiness for each place, with sources |
-| `js/i18n/en.js` | Every piece of text |
+| `js/i18n/en.js`, `th.js` | Every piece of text, in English and Thai |
+| `themes/th.js` | The adventurers’ names and fun lines in Thai |
+| `themes/loader.js` | Picks the language and the theme before the page starts |
 | `themes/lines.js` | One fun line per level and theme, never about money |
 | `js/icons.js`, `themes/` | The adventurers, and the six themes that change words, colours and pictures |
 | `css/app.css`, `css/styles.css` | The page’s layout; the shared pieces and colour looks |
+| `fonts/` | Nunito, and Noto Sans Thai Looped for Thai letters (both under the SIL Open Font License) |
 | `tests/` | The text check, the maths check and the browser walks |
 
 Chart.js 4.4.1 (jsDelivr) and html2canvas 1.4.1 (cdnjs, only when saving an image) load from the internet.
