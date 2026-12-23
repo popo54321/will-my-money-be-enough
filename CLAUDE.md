@@ -6,11 +6,12 @@
 A static, no-build web app: plain HTML, CSS and JavaScript. Read `README.md` first.
 
 ## Commands
-- `npm run check`: every text key the page uses exists. `npm test`: that, the maths against slow month-by-month sums, and fifteen walks through the page.
+- `npm run check`: every text key the page uses exists. `npm test`: that, the maths against slow month-by-month sums, and sixteen walks through the page.
 
 ## The owner’s decisions
 - **All 30 levels, adventurers, quests, themes and their names stay.** Layout may change; features may not disappear.
 - **Goal is 100**, with checks at 70, 80, 90, 100 and never. No live-to setting. A check passes at 75%. The ages before 100 are steps that count, because most people don’t live to 100: never call a plan “not on track” for missing 100. `futState()` gives the step; the adventurer’s four rungs are before 70, 70, 80 and 100 (`rlOf()`), without ages before someone stops work.
+- **People who don’t plan to stop** give the age they may not be able to work (`lastWork`); the plan is tested from there and they get a normal level. Level 0 is only for them having nothing saved and adding nothing.
 - **Speed:** a plan with stop rules is the slowest case. Get amounts from `required()` (every chance at once), never by searching with `run()`, and recalculate only after a pause in typing.
 - **10,000 futures, one decimal, never 100%** (99.9% at most). If a real phone lags, drop `PATHS` in `js/sim.js` to 1,000.
 - **It must be obvious where to type.** Numbers sit in boxes at the top of My plan. First visit: theme, then eight questions, and no result before them unless it’s the labelled example.
@@ -21,7 +22,7 @@ A static, no-build web app: plain HTML, CSS and JavaScript. Read `README.md` fir
 - **Classic is the Financial theme;** the original look was removed at the owner’s request.
 - **Large text:** `measure()` sets `html.big`; everything then stacks.
 - **Wording:** plain British English, short and specific, no sayings, no praise that isn’t earned. Say savings, add and stop work (not pot, invest, retire).
-- **Places:** never use past returns as the guess, never rank them, never suggest switching in a quest. Bitcoin starts at 8% a year, the owner's choice; growth is always before inflation, which is taken off once in the model.
+- **Places:** the growth guess is the middle case and is never lowered to be safe (the futures add the bad years), never rank them, never suggest switching in a quest. Bitcoin starts at 8% a year, the owner's choice; growth is always before inflation, which is taken off once in the model.
 - British, plain English. Every visible text goes through `t('key')` in `js/i18n/en.js`. No jargon (“pot”, “today’s prices” need a plain hint).
 
 ## Where things are in `js/app.js`
