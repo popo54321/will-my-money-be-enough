@@ -62,6 +62,8 @@
       for (let m = 0; m < j; m++) v -= L[i][m] * L[j][m];
       L[i][j] = i === j ? Math.sqrt(Math.max(v, 0)) : (L[j][j] > 1e-6 ? v / L[j][j] : 0);
     }
+    // rounded guesses can contradict each other when there are many places: scale each row so every place keeps its own ups and downs
+    L.forEach(r => { const n = Math.sqrt(r.reduce((s, v) => s + v * v, 0)); for (let j = 0; j < J; j++) r[j] /= n; });
     const own = hold.map((h, i) => i ? normals(777001 + 7919 * i, PATHS * n) : null);
     const real = (1 - fees) / (1 + infl), d = Math.pow(1 + infl, -1 / 12), d12 = 1 / (1 + infl);
     const G = hold.map(() => new Float32Array(PATHS * n)), T = hold.map(() => new Float32Array(PATHS * n));
@@ -82,7 +84,7 @@
   // q: the month-by-month model of a plan (makeModel in app.js), at least 100 years past retirement
   function open(q){
     const p = q.p, N = p.years, Yend = N + 100, H2 = Math.round(q.H2 / 12), d = Math.pow(1 + p.infl, -1 / 12);
-    const hold = p.hold && p.hold.length > 1 ? p.hold : null, J = hold ? hold.length : 0, M = hold ? splitTables(hold, p.fees, p.infl, N) : null;
+    const hold = p.hold && (p.hold.length > 1 || p.hold[0].rule) ? p.hold : null, J = hold ? hold.length : 0, M = hold ? splitTables(hold, p.fees, p.infl, N) : null;
     const A = hold ? {years: 0} : table(p.growth, p.vol1, p.fees, p.infl, N), B = table(p.growthR, p.vol2, p.fees, p.infl, Yend);
     const u = new Float64Array(Yend), al = new Float64Array(Yend), be = new Float64Array(Yend), one = new Float64Array(Yend);
     for (let y = 0; y < Yend; y++){
@@ -230,9 +232,13 @@
       const x = required()[Math.ceil(c * PATHS - 1e-9) - 1];
       if (!isFinite(x) || x > 1e9) return null;
       const s = x > 1e5 ? 100 : 10;
-      return Math.ceil(x / s - 1e-9) * s;
+      let v = Math.ceil(x / s - 1e-9) * s;
+      // with stop rules more a month isn't always better, so check the answer and look a little higher if it falls short
+      if (rules){ for (let k = 0; k < 12; k++){ if (chanceAt(v) >= c) return v; v = Math.ceil(v * 1.06 / s) * s; } return null; }
+      return v;
     }
-    const chanceAt = X => { const r = required(); let lo = 0, hi = PATHS; while (lo < hi){ const m = (lo + hi) >> 1; if (r[m] <= X + 1e-9) lo = m + 1; else hi = m; } return lo / PATHS; };
+    const seen = new Map();
+    const chanceAt = X => { if (rules){ const k = Math.round(X * 100); if (!seen.has(k)) seen.set(k, run(X).chance); return seen.get(k); } const r = required(); let lo = 0, hi = PATHS; while (lo < hi){ const m = (lo + hi) >> 1; if (r[m] <= X + 1e-9) lo = m + 1; else hi = m; } return lo / PATHS; };
     // the chance to 100 for stopping at each birthday from now to retirement
     function stops(X){
       // what each future needs at retirement when the partner has stopped too
@@ -270,7 +276,7 @@
       }
       return r;
     }
-    return {parts: hold ? parts : null, run, amount, chanceAt, stops, fan, required};
+    return {rules, parts: hold ? parts : null, run, amount, chanceAt, stops, fan, required};
   }
   window.MMA.sim = {PATHS, open};
 })();

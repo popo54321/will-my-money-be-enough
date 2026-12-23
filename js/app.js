@@ -271,7 +271,7 @@
         to: h.to === undefined || h.to === null || h.to === '' || !ps[+h.to] ? -1 : +h.to}; });
     // a partner's money is spread the same way as yours, or kept as a part of its own when they invest differently
     if (p.two && (p.pStart > 0 || p.pX > 0)){
-      if (p.pGrowth === null && p.pVol1 === null) hold.forEach(h => { h.a += p.pStart * h.s; h.pm = p.pX * h.s; });
+      if (p.pGrowth === null && p.pVol1 === null) hold.forEach((h, i) => { h.a += p.pStart * wA(ps[i]); h.pm = p.pX * h.s; });
       else hold.push({id: 'partner', g: p.pGrowth === null ? p.ownGrowth : p.pGrowth, v: p.pVol1 === null ? p.ownVol1 : p.pVol1, g2: p.ownGrowthR, v2: p.ownVol2, a: p.pStart, s: 0, pm: p.pX, rule: null, to: -1});
     }
     // steady growth, year by year, following the stop rules
@@ -296,6 +296,8 @@
     } else p.growth = hold.reduce((s, h, j) => s + w[j] * h.g, 0);
     const mixed = (f) => { let q = 0; hold.forEach((a, i) => hold.forEach((b, j) => { q += w[i] * w[j] * (i === j ? 1 : PLACES.link(a.id, b.id)) * a[f] * b[f]; })); return Math.sqrt(q); };
     p.vol1 = mixed('v');
+    // how much of the money each place is by the time you stop work
+    p.shares = hold.map((h, j) => ({id: h.id, w: w[j], now: start > 0 ? h.a / start : 0}));
     // after you stop work the page uses one calmer mix, unless a growth rate was typed in
     p.adding = on; p.hold = hold.length > 1 || hold[0].rule ? hold : null;
     if (hold.length === 1 && !p.hold) p.growth = hold[0].g;
@@ -1447,6 +1449,7 @@
     if (p.noRetire) setCheck('Fit', 'na', '', false);
     else if (!goal) miss('Fit', t('fut.noGoal.t'));
     else if (R.payL === null) today.push(setCheck('Fit', 'bad', t('l.fit.imp')));
+    else if (steadyOk && lastChance !== null && lastChance < PASS) today.push(setCheck('Fit', 'ok', t('l.fit.near')));
     else if (steadyOk) today.push(setCheck('Fit', 'good', left !== null && left > 0 ? t('l.fit.onSpare', {l: money(left)}) : t('l.fit.on')));
     else if (left === null) miss('Fit', t('l.fit.na'));
     else { const e = R.payL - p.X; today.push(setCheck('Fit', left >= e ? 'good' : 'bad', t(left >= e ? 'l.fit.yes' : 'l.fit.no', {e: money(e), l: money(Math.max(0, left))}))); }
@@ -1971,7 +1974,7 @@
     W.hidden = true;
     if (state.p.noRetire && !tr){ el.innerHTML = '<h2 class="ansh">' + esc(t('fut.never.h')) + '</h2><p>' + esc(t('never.note')) + '</p>'; return; }
     if (!st){ el.innerHTML = '<h2 class="ansh">' + esc(t('ans.none.h')) + '</h2><p>' + esc(t('ans.none')) + '</p><button type="button" class="bigbtn" data-ed="spend">' + esc(t('ans.none.b')) + '</button>'; return; }
-    const sure = '<p class="sm">' + (p.hold ? esc(t('as.split')) : esc(t('as.grow', {a: pct(p.growth), b: pct(p.growthR)}))) + ' <button type="button" class="linkbtn" data-ed="place">' + esc(t('change')) + '</button></p>' + placeWarn(p) +
+    const sure = '<p class="sm">' + (p.hold ? esc(t('as.split', {b: pct(p.growthR)})) : esc(t('as.grow', {a: pct(p.growth), b: pct(p.growthR)}))) + ' <button type="button" class="linkbtn" data-ed="place">' + esc(t('change')) + '</button></p>' + placeWarn(p) +
       '<button type="button" class="row1" data-pane="pSure"><span>' + esc(t('sure.h')) + '</span><small>›</small></button>';
     const badly = st.bad < 100 ? t('ans.bad', {a: ageOut(st.bad)}) : t('ans.badOk');
     if (weak()){
@@ -2000,7 +2003,9 @@
   }
   function placeWarn(p){
     const raw = trial.place ? Object.assign(readRaw(), trial.place.raw) : readRaw();
-    const btc = raw.place === 'btc' ? 1 : (p.parts ? p.parts.filter(h => h.p === 'btc').reduce((s, h) => s + (+h.a || 0) + (+h.m || 0), 0) / Math.max(1, p.parts.reduce((s, h) => s + (+h.a || 0) + (+h.m || 0), 0)) : 0);
+    // Bitcoin's middle result hides its size, so count what goes in as well as what it's expected to become
+    const btc = raw.place === 'btc' ? 1 : (p.parts && p.shares ? Math.max(...p.shares.filter(x => x.id === 'btc').map(x => Math.max(x.w, x.now)), (() => { const M = p.parts.reduce((s, h) => s + (+h.m || 0), 0); return M > 0 ? p.parts.filter(h => h.p === 'btc').reduce((s, h) => s + (+h.m || 0), 0) / M : 0; })()) : 0);
+    if (raw.place !== 'split' && !place(raw.place) && p.growth > 0.08) return '<p class="flag">' + esc(t('pl.fast')) + '</p>';
     return btc > 0.5 ? '<p class="flag">' + esc(t('pl.btc.w')) + '</p>' : (raw.place === 'bank' || raw.place === 'deposit' || raw.place === 'mmf' ? '<p class="sm">' + esc(t('pl.bank.w')) + '</p>' : '');
   }
   // for a weak plan: small steps that work, starting with what costs nothing
@@ -2331,7 +2336,7 @@
     if (!payChart) return;
     const C = potChart.$colours, max = Math.max(tidy((T[6].X || T[5].X || T[0].X || 1000) * 1.1), tidy(p.X * 1.1), 100), v = [{x: p.X, label: t('st.you'), color: C.stop}];
     if (sw.X) v.push({x: sw.X, label: t('st.sweetTag'), color: C.s1});
-    payChart.data.datasets[0].data = Array.from({length: 81}, (_, i) => ({x: max * i / 80, y: S0.chanceAt(max * i / 80) * 100}));
+    payChart.data.datasets[0].data = Array.from({length: S0.rules ? 25 : 81}, (_, i, n = S0.rules ? 24 : 80) => ({x: max * i / n, y: S0.chanceAt(max * i / n) * 100}));
     payChart.data.datasets[1].data = T.filter(g => g.X).map(g => ({x: g.X, y: S0.chanceAt(g.X) * 100}));
     payChart.options.scales.x.min = 0; payChart.options.scales.x.max = max;
     payChart.$mk = {tagText: C.surface, labelBg: C.bg, vlines: v, hlines: []}; payChart.update('none');

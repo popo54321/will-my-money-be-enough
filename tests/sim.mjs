@@ -42,5 +42,10 @@ check(run([part('world', 25000, 0.6), part('btc', 25000, 0.4, now)]) === run([pa
 const w = [part('world', 25000, 0.6), part('gold', 25000, 0.4)], parts = r => sim.open(plan({ p: { hold: [w[0], Object.assign({}, w[1], { rule: r, to: -1 })] } })).parts(3000);
 check(parts({ k: 'age', v: 5 })[1].stop === 45, 'stop at an age'); check(parts({ k: 'amt', v: 60000 })[1].stop < 50, 'stop at an amount');
 check(parts({ k: 'unit', v: 10, price: 4000 })[1].stop !== null && parts({ k: 'unit', v: 1e6, price: 4000 })[1].hit < 0.01, 'stop at a number of units');
+// found by an audit: each of these once gave a wrong answer
+check(run([part('world', 50000, 1, { rule: { k: 'age', v: 3 }, to: -1 })]) === run([part('world', 50000, 1, { rule: { k: 'age', v: 3 }, to: -1 }), part('bank', 0, 0)]) && run([part('world', 50000, 1, { rule: { k: 'age', v: 3 }, to: -1 })]) < single, 'a stop rule has to work with only one place');
+{ const S = sim.open(plan({ p: { hold: [part('world', 20000, 0.3), part('btc', 30000, 0.7, { rule: { k: 'amt', v: 90000 }, to: -1 })] } })); for (const c of [0.5, 0.75]) { const x = S.amount(c); check(x === null || S.run(x).chance >= c, `with stop rules, ${x} should really give ${c}`); } }
+{ const ids = ['bank', 'world', 'gold', 'btc', 'bond', 'mix', 'set', 'thbond'], S = sim.open(plan({ p: { hold: ids.map(i => part(i, 6250, 0)) } })), v = S.parts(0);
+  ids.forEach((id, i) => { const x = places.by(id), a = sim.open(plan({ p: { hold: [part(id, 6250, 0), part('bank', 0, 0)] } })).parts(0)[0], r = Math.log(v[i].good / v[i].bad) / Math.log(a.good / a.bad); check(Math.abs(r - 1) < 0.06, `${id} should swing as much among eight places as alone (${r.toFixed(2)} times)`); }); }
 check(places.all.every(x => x.g <= 6 && x.v > 0 && x.g2 <= 5), 'every place needs a cautious guess'); check(places.by('btc').g === 0, 'no growth is assumed for Bitcoin');
 if (bad) process.exit(1); console.log('✓ the market test matches month-by-month sums; splits and stop rules hold');

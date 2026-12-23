@@ -24,9 +24,9 @@
     {id: 'set', icon: '🇹🇭', g: 4, v: 25, g2: 4, v2: 11, k: 'share', grp: 'share'}
   ];
   const by = id => P.find(x => x.id === id) || null;
-  // how closely two kinds move together (1: always together). Rounded, on the cautious side.
-  const C = {share: {share: 0.85, mix: 0.9, bond: 0.2, gold: 0.1, btc: 0.4, cash: 0}, mix: {mix: 1, bond: 0.5, gold: 0.1, btc: 0.4, cash: 0},
-    bond: {bond: 0.6, gold: 0.2, btc: 0.1, cash: 0}, gold: {gold: 1, btc: 0.1, cash: 0}, btc: {btc: 1, cash: 0}, cash: {cash: 1}};
+  // how closely two kinds move together (1: always together). Our own rounded estimates; Bitcoin's are from its yearly results 2014-2025.
+  const C = {share: {share: 0.85, mix: 0.9, bond: 0.2, gold: 0.1, btc: 0.6, cash: 0}, mix: {mix: 1, bond: 0.5, gold: 0.1, btc: 0.6, cash: 0},
+    bond: {bond: 0.6, gold: 0.2, btc: 0.1, cash: 0}, gold: {gold: 1, btc: 0.25, cash: 0}, btc: {btc: 1, cash: 0}, cash: {cash: 1}};
   const together = (a, b) => a.id === b.id ? 1 : (C[a.k][b.k] !== undefined ? C[a.k][b.k] : C[b.k][a.k]);
   // the same for two parts of a split: a part with its own percentage (no id) is treated like shares
   const link = (a, b) => together(by(a) || {id: a, k: 'share'}, by(b) || {id: b, k: 'share'});

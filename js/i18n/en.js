@@ -761,7 +761,7 @@ MMA.i18n.en = {
   'ans.bad': 'In bad years for investments, it could run out at {a}.',
   'ans.badOk': 'Even with bad years for investments, it lasts past 100.',
   'as.grow': 'We assume it grows {a} a year, then {b} after you stop work.',
-  'as.split': 'Each place your money is in has its own growth.',
+  'as.split': 'Each place your money is in has its own growth. After you stop work, we assume a calmer mix growing {b} a year.',
   'ms.goal': 'Goal',
   'ms.never': 'Never runs out',
   'ms.skip': '–',
@@ -1067,4 +1067,5 @@ MMA.i18n.en = {
   'rs.s': 'This removes the open journey’s numbers and takes you back to the first question. Your other journeys stay.',
   'rs.b': 'Start again',
   'pt.bad': 'Bad run', 'pt.mid': 'Middle', 'pt.good': 'Good run', 'sq.past': 'Count an earlier month', 'cm.calm': 'Nothing here needs deciding today.',
+  'l.fit.near': 'With steady growth it lasts, but the chance is below 75%.', 'pl.fast': 'Few investments have grown this fast for long. Try a lower rate too.',
 };
