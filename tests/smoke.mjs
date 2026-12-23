@@ -1,11 +1,20 @@
 // Walks through the page in a headless browser the way people use it, on a phone-sized screen, and fails on script errors,
 // missing text or answers that disagree with each other. The walks don't depend on each other and run side by side. Run with: npm test
 import { chromium } from 'playwright';
-const url = new URL('../index.html', import.meta.url).href;
+import { createServer } from 'node:http';
+import { readFile } from 'node:fs/promises';
+// Served like the real site: opened as a file, the browser sometimes forgets what was saved when the page reloads.
+const TYPES = { html: 'text/html', js: 'text/javascript', css: 'text/css', woff2: 'font/woff2', png: 'image/png', webmanifest: 'application/manifest+json' };
+const server = createServer(async (q, r) => {
+  const f = new URL('..' + new URL(q.url, 'http://x').pathname, import.meta.url);
+  try { const b = await readFile(f); r.writeHead(200, { 'content-type': TYPES[f.pathname.split('.').pop()] || 'application/octet-stream' }).end(b); } catch { r.writeHead(404).end(); }
+});
+await new Promise(ok => server.listen(0, '127.0.0.1', ok));
+const url = `http://127.0.0.1:${server.address().port}/index.html`;
 const browser = await chromium.launch();
 let bad = 0;
 const open = async (name, q = '', before) => {
-  const c = await browser.newContext({ viewport: { width: 390, height: 844 } }), g = await c.newPage();
+  const c = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' }), g = await c.newPage();
   g.name = name; g.fail = m => { bad++; console.error(`✗ ${name}: ${m}`); };
   g.on('pageerror', e => g.fail('script error ' + e.message)); g.on('console', m => { if (m.type() === 'error' && !/Failed to load|ERR_/.test(m.text())) g.fail(m.text()); });
   if (before) await g.addInitScript(before);
@@ -296,4 +305,4 @@ const walks = {
 // six at a time: more pages than that starve each other and time out
 const queue = Object.entries(walks), total = queue.length;
 await Promise.all(Array.from({ length: 6 }, async () => { while (queue.length) { const [n, f] = queue.shift(); await f().catch(e => { bad++; console.error(`✗ ${n}: ${String(e.message).split('\n').slice(0, 3).join(' ')}`); }); } }));
-await browser.close(); if (bad) process.exit(1); console.log(`✓ ${total} walks through the page passed`);
+await browser.close(); server.close(); if (bad) process.exit(1); console.log(`✓ ${total} walks through the page passed`);
