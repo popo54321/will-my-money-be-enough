@@ -124,3 +124,24 @@ input[type=range]::-moz-range-track{height:10px;border-radius:5px;border:1px sol
 @media (min-width:1000px){main{max-width:720px;}}
 .lvfoot{color:var(--ink);} .allranks > summary{min-height:44px;display:flex;align-items:center;}
 .ptr{padding:10px 0;border-bottom:1px dashed var(--line);} .ptr > div{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:4px;} .ptr span{font-weight:700;font-variant-numeric:tabular-nums;} .ptr small{display:block;color:var(--muted);font-size:.84rem;font-weight:600;}
+
+/* one ring around a box being typed in, not two */
+.box input:focus-visible,.box select:focus-visible{outline:none;}
+.set > .field{max-width:none;} #setMonth,#setDebt{grid-template-columns:minmax(0,1fr);gap:14px;} #setMonth .field,#setDebt .field{margin-bottom:0;}
+.skins{grid-template-columns:repeat(3,minmax(0,1fr));}
+.tg{flex-wrap:wrap;} .tg button{flex:1 0 2.75rem;} .pi{width:1.8rem;} .who b,.tile b,.rpgname,.rn{overflow-wrap:break-word;}
+.tabs button{border-radius:16px;} .placebtn{max-width:100%;}
+.go2.first{margin:4px -8px 6px;padding:8px;border:0;border-radius:14px;background:var(--s1);color:var(--on-pastel);} .go2.first small{color:inherit;} .go2.first .btn2{border-color:currentColor;color:inherit;}
+/* large text: one thing below the other, nothing squeezed or cut */
+.big .top{position:static;} .big .strip{flex-wrap:wrap;} .big .who{flex:1 1 60%;} .big .strip .btn2{width:100%;margin:4px 0 4px 8px;} .big .who small{font-size:.8rem;}
+.big .tabs button{padding:6px 2px;font-size:.82rem;} .big .hd{flex-wrap:wrap;} .big .sheet > .hd{flex-wrap:nowrap;} .big .tiles,.big .grid,.big .grid.four,.big .mini2,.big .sumcards,.big .figs.three{grid-template-columns:minmax(0,1fr);} .big .tile.dash b{white-space:normal;}
+.big .prow{flex-wrap:wrap;} .big .prow .pt{flex:1 1 70%;} .big .pb{width:100%;padding-left:2.4rem;text-align:left;} .big .pb small,.big .pb i{display:inline;margin-right:8px;}
+.big .path{flex-direction:column;gap:6px;margin:14px 0;} .big .path > div{flex-direction:row;flex-wrap:nowrap;gap:12px;text-align:left;font-size:1rem;} .big .path br{display:none;} .big .path i,.big .path .skip i{flex:none;margin:0;} .big .path > div + div::before{display:none;} .big .path small{margin:0 0 0 auto;font-size:.9rem;} .big .path .me{position:static;order:5;margin:0;}
+.big .btns{flex-direction:column;} .big .btns .bigbtn{width:100%;} .big .go2{flex-wrap:wrap;} .big .go2 p{flex:1 1 100%;} .big .skins{grid-template-columns:repeat(2,minmax(0,1fr));}
+.big .rpgtop,.big .quest,.big .check,.big .row{flex-direction:column;align-items:flex-start;} .big .row1,.big .fact,.big .cmr p,.big .fold > summary{flex-wrap:wrap;} .big .ptr > div{grid-template-columns:1fr;} .big .rankgrid{grid-template-columns:repeat(2,minmax(0,1fr));}
+.big .setup h1{font-size:1.25rem;} .big .bignum{font-size:1.3rem;} .big .prog span{white-space:nowrap;} .big .prog i{min-width:4px;}
+.big .strow{grid-template-columns:1fr 1fr;} .big .sthead{display:none;} .big .rrow,.big .rtable.four .rrow{grid-template-columns:1fr 1fr;} .big .chips button{flex:1 1 100%;}
+.ruler{position:absolute;left:0;top:0;visibility:hidden;white-space:nowrap;font:400 1rem monospace;pointer-events:none;}
+.real{margin:12px 0;padding:10px 14px;border-radius:14px;background:var(--bg);border:1px solid var(--line);font-size:.95rem;font-weight:600;text-align:left;} .real:empty{display:none;}
+.big .strip strong{margin-left:auto;padding-right:8px;}
+.cheerup{margin:12px 0 0;font-size:1.08rem;font-weight:800;line-height:1.35;color:var(--keep-ink);} .cheerup:empty{display:none;}

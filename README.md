@@ -7,7 +7,7 @@ A friendly, gamified money planner for a phone. Eight quick questions give a fir
 - **Quests:** your adventurer, both ladders, the next quest and why you’re at this level.
 - **Where the money is:** 14 ready choices from bank savings to Bitcoin, your own percentage, or as many places as you like, each with its own amount, monthly top-up and rule for when to stop adding.
 - **A weak plan** gets a different first page: how many years are covered so far, the next step, and small things that help.
-- **Journeys:** several named plans, kept on the phone, with a copy you can save and load. Seven themes.
+- **Journeys:** several named plans, kept on the phone, with a copy you can save and load. Six themes; Financial is the usual look and is called Classic.
 
 It’s for fun and exploring, not financial advice. The maths is real, but it runs on guesses about the future that the user chooses.
 
@@ -21,7 +21,7 @@ No build step. Serve the folder with `npm start`, or host it anywhere static (Gi
 npm install                      # first time only
 npx playwright install chromium  # first time only, for the browser test
 npm run check                    # every text the page uses exists
-npm test                         # the check, the maths, and six walks through the page
+npm test                         # the check, the maths, and nine walks through the page
 ```
 
 ## Files
@@ -33,6 +33,7 @@ npm test                         # the check, the maths, and six walks through t
 | `js/sim.js` | The market test: 10,000 futures, splits and stop rules |
 | `js/places.js` | Growth and bumpiness for each place, with sources |
 | `js/i18n/en.js` | Every piece of text |
+| `themes/lines.js` | One fun line per level and theme, never about money |
 | `js/icons.js`, `themes/` | The adventurers, and the six themes that change words, colours and pictures |
 | `css/app.css`, `css/styles.css` | The page’s layout; the shared pieces and colour looks |
 | `tests/` | The text check, the maths check and the browser walks |

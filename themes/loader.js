@@ -11,7 +11,8 @@
     var set = function (k, v) { t[k] = v; if (t[k + '.f'] !== undefined) t[k + '.f'] = v; };
     th.levels.forEach(function (lv, i) {
       set('rk.' + KEYS[i], lv[0]);
-      set('rk.' + KEYS[i] + '.d', lv[1]);
+      // the fun line: just for fun, nothing about money (themes/lines.js)
+      set('rk.' + KEYS[i] + '.d', (window.MMA.lines[skin] || [])[i] || lv[1]);
       icons[KEYS[i]] = '<svg viewBox="0 0 64 64" aria-hidden="true">' + lv[2] + '</svg>';
     });
     var god = th.levels[29][0], top = th.levels[28][0], zero = th.levels[0][0], w = th.words;
@@ -19,9 +20,10 @@
     set('quest.godTop', 'You’ve reached the very top. There’s nothing above ' + god + '.');
     set('adv.comboGod', top + ', plus every check Healthy and a pot that never shrinks, even at 5 times the spending.');
     set('m.p10', 'You meet ' + w.your + ' once every question is answered. ' + god + ', level 29, needs ' + top +
-      ' first, every check on the Result tab Healthy, and a pot that, with steady growth, never gets smaller in any month of ' +
+      ' first, every check on Quests Healthy, and a pot that, with steady growth, never gets smaller in any month of ' +
       'retirement even if you spent 5 times as much, up to 120 and forever after. Ticking “I’ll retire when I die” makes you ' +
       'Level 0, ' + zero + ', whatever else you answer.');
+    t['adv.needAll'] = t['adv.needAll'].replace('in the Calculator', 'in My details');
     window.MMA.theme = { tiers: th.tiers, godBg: th.godBg, labourBg: th.labourBg };
   };
   var SKINS = ['financial', 'queenbee', 'fantasy', 'dino', 'wildlife', 'space'];
@@ -30,7 +32,8 @@
   var skin = q.get('skin');
   try { if (!skin) skin = (JSON.parse(localStorage.getItem('paying-in-stop-v4') || '{}').ui || {}).skin; } catch (e) { skin = null; }
   if (q.get('look')) document.documentElement.setAttribute('data-in-app', '');
-  if (SKINS.indexOf(skin) < 0) return;
+  // Financial is the usual look
+  if (SKINS.indexOf(skin) < 0) skin = 'financial';
   document.documentElement.setAttribute('data-skin', skin);
   // a classic script written here runs before app.js, which comes next in the page
   document.write('<script src="themes/' + skin + '.js"><\/script>');
