@@ -847,8 +847,9 @@
       t('mc.n', {n: mc.n[100].toLocaleString('en-GB')})]);
     $('mcLead').textContent = lead;
     // forever mode shows how long each kind of history lasts, not what's left
-    const fv = (v, o) => o < GOAL ? t('goneAt', {a: Math.floor(o)}) : mon(p, v, end), at100 = mc.fan.f50.length - 1;
-    $('mcP10').textContent = fv(mc.fan.f10[at100], mc.bad); $('mcP50').textContent = fv(mc.fan.f50[at100], mc.mid); $('mcP90').textContent = fv(mc.fan.f90[at100], mc.good);
+    // an amount says which age it's for, and what it would buy today when the page shows actual future amounts
+    const at100 = mc.fan.f50.length - 1, fig = (id, v, o) => { $(id).innerHTML = o < GOAL ? esc(t('goneAt', {a: Math.floor(o)})) : esc(compact(dsp(p, v, end))) + '<small>' + esc(t('mc.left', {L: R.L})) + (unitCash ? ' ' + esc(t('mc.today', {x: compact(v)})) : '') + '</small>'; };
+    fig('mcP10', mc.fan.f10[at100], mc.bad); fig('mcP50', mc.fan.f50[at100], mc.mid); fig('mcP90', mc.fan.f90[at100], mc.good);
     $('mcFigNote').textContent = t('mc.figNote', {L: R.L});
     $('mcBusy').textContent = '';
     if (mcChart){

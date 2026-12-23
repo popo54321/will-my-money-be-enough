@@ -166,7 +166,7 @@ MMA.i18n.en = {
   'rt.note': 'Figures are for your first month after you stop work. The stop column uses the age on the “Stop adding money” slider in “When can I stop adding money?”.', 
   
   'f.vol1': 'Ups and downs a year until I stop work', 'f.vol1.h': 'How bumpy it is. Shares are about 17, gold 20, Bitcoin 70', 'f.vol2': 'Ups and downs a year after I stop work',
-  'run.poor': 'Bad years', 'run.typ': 'Average years', 'run.good': 'Good years', 'key.band': 'Where 8 in 10 possible futures land', steady: 'Steady growth',
+  'run.poor': 'Bad run', 'run.typ': 'Middle', 'run.good': 'Good run', 'key.band': 'Where 8 in 10 possible futures land', steady: 'Steady growth',
   'bs.h': 'A bad first year after you stop work', 'f.fall': 'Fall in the first year after I stop work',
   'ages.intro': 'The same numbers with a different age to stop work. Stopping later gives your savings longer to grow and fewer years to pay for.',
   potAtRet: 'Savings when you stop work', 'lastsTo': 'Lasts to, on steady growth', 'ages.chance': 'Chance it lasts, with markets going up and down',
@@ -227,9 +227,9 @@ MMA.i18n.en = {
   'mc.ok': 'With steady growth the money lasts to {L}.', 'mc.out': 'With steady growth the money runs out at {A}.', 'mc.short': 'With steady growth the money falls short of what you want to leave.',
   'mc.n': 'With markets rising and falling around the same averages, it lasts in {n} of the 10,000 test futures.',
   'mc.noGoal': 'You haven’t said what you’ll spend after you stop work, so the money always lasts. The range below shows how much your savings could vary.',
-  'mc.figNote': 'What’s left at {L}, or the age it runs out. “Bad years” is worse than 9 in 10 of the test futures.',
+  'mc.figNote': 'How long the money lasts, or what’s left at {L}. A bad run is worse than 9 in 10 of the test futures, and a good run is better than 9 in 10.',
 
-  busy: 'Working it out…', retireTag: 'Retire',
+  busy: 'Working it out…', retireTag: 'Stop work',
   'ages.need': 'Needed when you stop work to last to {L}', 'ages.pay': 'Add a month to last to {L}', 'ages.at': 'At {a}', 'ages.yours': ' (yours)',
   'lasts.age': 'Age {a}', 'lasts.never': 'Never runs out', 'lasts.past': 'Past 120',
   'fx.addSpend': 'Add what you’ll spend after you stop work to see this.',
@@ -293,7 +293,7 @@ MMA.i18n.en = {
   'msg.yield': 'Cash payouts are part of growth, so they can’t be more than the growth rate after you stop work.',
   'ch.age': 'Age', 'ch.today': 'Today, age {a}', 'ch.ageN': 'Age {a}', colon: ': ', 'ch.needed': 'Needed at {r} to last to {L}',
   'ch.runsOut': 'Runs out', 'ch.toLeave': 'To leave',
-  'ch.good': 'Good years (better than 9 in 10 test futures)', 'ch.poor': 'Bad years (worse than 9 in 10 test futures)',
+  'ch.good': 'Good run (better than 9 in 10 test futures)', 'ch.poor': 'Bad run (worse than 9 in 10 test futures)',
   // forever mode (live-to slider past 120), God Emperor, sharing
 
   'left.never': 'It never runs out. It grows at least as fast as you spend it, however long you live.',
@@ -1087,4 +1087,5 @@ MMA.i18n.en = {
   'gr.h': 'Your savings by age', 'gr.mid': 'middle', 'gr.band': 'bad to good run', 'gr.work': 'Stop work at {a}: {x}', 'gr.workK': 'May stop at {a}: {x}', 'gr.stop': 'Could stop adding at {a}', 'gr.stop0': 'Could stop adding now', 'gr.out': 'Runs out at about {a}',
   'gr.tap': 'In today’s prices. Tap the graph to see any age.', 'gr.at': 'At {a}: about {m}. Bad run {l}, good run {h}.',
   'gr.now': 'now, {a}',
+  'mc.left': 'left at {L}', 'mc.today': '({x} in today’s prices)',
 };
