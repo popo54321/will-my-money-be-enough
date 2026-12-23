@@ -2846,7 +2846,8 @@
   }
 
   /* ---------- the last three pages: the month, life, and what if ---------- */
-  // They come straight after the first questions. Someone who left them for later carries on from the button at the top.
+  // They come straight after the first questions, with no way to skip them. Only a plan that already exists (from before the test was one,
+  // or with a new question to answer) gets “Finish later”, because it was opened from the button at the top.
   let setNo = 0, homes = [];
   const SETS = [['setMonth', 'setDebt'], ['setLife'], ['setIns']];
   function openSets(){
@@ -2866,10 +2867,10 @@
   }
   function drawSet(){
     putBack();
-    const el = $('setup'), later = '<button type="button" class="linkbtn' + (ui.flow ? ' ctr' : '') + '" id="setX">' + esc(t('set.x')) + '</button>'; el.hidden = false; document.body.classList.add('noscroll');
+    const el = $('setup'); el.hidden = false; document.body.classList.add('noscroll');
     if (ui.flow){ ui.set = setNo; saveAll(); }
-    el.innerHTML = '<div class="qwrap"><div class="prog">' + (ui.flow ? '<button type="button" class="linkbtn" id="setB">‹ ' + esc(t('back')) + '</button>' + progress(QN + setNo + 1) : later + [0, 1, 2].map(k => '<i class="' + (k < setNo ? 'on' : (k === setNo ? 'half' : '')) + '"></i>').join('') + '<span>' + esc(t('set.of', {i: setNo + 1})) + '</span>') + langBtn() + '</div><div class="wpic small">' + ICONS.unknown + '</div><h1 id="qH" tabindex="-1">' + esc(t('set.' + setNo)) + '</h1><p class="note">' + esc(t('set.' + setNo + '.s') + (setNo ? '' : ' ' + t('priv'))) + '</p><div id="setIn"></div>' +
-      '<p class="warn" id="qErr" role="alert"></p><button type="button" class="bigbtn" id="setGo">' + esc(t(setNo === 2 ? 'set.end' : 'next')) + '</button>' + (ui.flow ? later : '') + '</div>';
+    el.innerHTML = '<div class="qwrap"><div class="prog">' + (ui.flow ? '<button type="button" class="linkbtn" id="setB">‹ ' + esc(t('back')) + '</button>' + progress(QN + setNo + 1) : '<button type="button" class="linkbtn" id="setX">' + esc(t('set.x')) + '</button>' + [0, 1, 2].map(k => '<i class="' + (k < setNo ? 'on' : (k === setNo ? 'half' : '')) + '"></i>').join('') + '<span>' + esc(t('set.of', {i: setNo + 1})) + '</span>') + langBtn() + '</div><div class="wpic small">' + ICONS.unknown + '</div><h1 id="qH" tabindex="-1">' + esc(t('set.' + setNo)) + '</h1><p class="note">' + esc(t('set.' + setNo + '.s') + (setNo ? '' : ' ' + t('priv'))) + '</p><div id="setIn"></div>' +
+      '<p class="warn" id="qErr" role="alert"></p><button type="button" class="bigbtn" id="setGo">' + esc(t(setNo === 2 ? 'set.end' : 'next')) + '</button></div>';
     // already answered in the first questions
     if (setNo === 0 && g0('sSpend') > 0) $('sSpend').closest('.field').hidden = true;
     const owes = !!(g0('sDebtPay') || g0('sDebt'));
