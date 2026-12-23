@@ -1,128 +1,106 @@
-// Opens the page in a headless browser, switches through all three tabs, with the live-to
-// slider at 100 and at "Keep going forever", checks the answer-everything rule, the God Emperor and an urgent problem,
-// and fails on script errors or untranslated keys. Run with: npm test
+// Walks through the page in a headless browser the way people use it, on a phone-sized screen, and fails on script errors,
+// missing text or answers that disagree with each other. The walks don't depend on each other and run side by side. Run with: npm test
 import { chromium } from 'playwright';
-import { fileURLToPath } from 'node:url';
-
 const url = new URL('../index.html', import.meta.url).href;
 const browser = await chromium.launch();
-const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
-const errors = [];
-page.on('pageerror', e => errors.push(String(e)));
-// fonts and libraries come from the internet; a blocked download isn't a fault in the page
-page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push(m.text()); });
-
-await page.goto(url);
-await page.waitForTimeout(1500);
-// fill in enough for every section to have something to show
-for (const [id, v] of Object.entries({ spend: '1,500', sIncome: '3,000', sSpend: '1,800', sCash: '6,000' })) await page.fill('#' + id, v);
-await page.selectOption('#sHouse', 'rent');
-await page.waitForTimeout(4000);
-
-let problems = 0;
-const fail = msg => { problems++; console.error('✗ ' + msg); };
-
-// defaults and the three-tab journey
-if (await page.evaluate(() => document.getElementById('live').value) !== '100') fail('the live-to slider should start at 100');
-{
-  const [stop, max, coast] = await page.evaluate(() => [+document.getElementById('stop').value, +document.getElementById('stop').max, document.getElementById('fC').textContent]);
-  const never = coast === await page.evaluate(() => MMA.i18n.en.notReached);
-  if (never ? stop !== max : stop > max) fail(`the stop slider should start at the safe age, or at retirement when there isn't one (got ${stop} of ${max}, Enough: ${coast})`);
-}
-await page.click('#goDet');
-if (!(await page.evaluate(() => !document.getElementById('pageDet').hidden))) fail('“See the details” did not open the Details tab');
-await page.click('#goSum2');
-if (!(await page.evaluate(() => !document.getElementById('pageSum').hidden))) fail('the button at the end of the Details tab did not open the Result tab');
-await page.click('#tabCalc');
-const rpgName = () => page.evaluate(() => document.getElementById('rpgName').textContent);
-const setLive = v => page.evaluate(v => { const l = document.getElementById('live'); l.value = v; l.dispatchEvent(new Event('input', {bubbles: true})); }, v);
-const checkText = async label => {
-  const text = await page.evaluate(() => document.querySelector('main').innerText);
-  const raw = [...new Set(text.match(/\b(?:[a-z]+\.){1,2}[a-zA-Z0-9]+\b/g) || [])].filter(k => !k.startsWith('e.g'));
-  if (raw.length) fail(`${label}: untranslated keys ${raw.join(', ')}`);
-  if (/\{\w+\}/.test(text)) fail(`${label}: unfilled {placeholder} in the text`);
-  if (/Infinity|NaN|undefined/.test(text)) fail(`${label}: Infinity, NaN or undefined in the text`);
+let bad = 0;
+const open = async (name, q = '', before) => {
+  const c = await browser.newContext({ viewport: { width: 390, height: 844 } }), g = await c.newPage();
+  g.name = name; g.fail = m => { bad++; console.error(`✗ ${name}: ${m}`); };
+  g.on('pageerror', e => g.fail('script error ' + e.message)); g.on('console', m => { if (m.type() === 'error' && !/Failed to load|ERR_/.test(m.text())) g.fail(m.text()); });
+  if (before) await g.addInitScript(before);
+  await g.goto(url + q); await g.waitForTimeout(500);
+  g.text = s => g.locator(s).first().innerText(); g.until = f => g.waitForFunction(f, null, { timeout: 15000 });
+  g.clean = async w => {
+    const t = await g.evaluate(() => document.body.innerText), raw = [...new Set(t.match(/\b[a-zA-Z]{1,6}(?:\.[a-zA-Z0-9]+){1,3}\b/g) || [])].filter(k => k !== 'e.g');
+    if (raw.length) g.fail(`${w}: text missing for ${raw.join(', ')}`); if (/\{\w+\}|NaN|undefined|Infinity/.test(t)) g.fail(`${w}: something wasn't filled in`);
+    if (await g.evaluate(() => document.documentElement.scrollWidth > innerWidth)) g.fail(`${w}: wider than the screen`);
+  };
+  return g;
 };
+const next = async g => { await g.click('#qNext'); await g.waitForTimeout(40); };
+const setup = async (g, a = {}) => {
+  a = Object.assign({ age: '30', stop: '60', now: '1900', later: 'less', saved: '10000', place: 'world', add: '1500' }, a);
+  await next(g); await g.fill('#qIn', a.age); await next(g); await g.fill('#qIn', a.stop); await next(g); await g.fill('#qIn', a.now); await next(g); await g.click(`[data-ch=${a.later}]`); await next(g);
+  await g.fill('#qIn', a.saved); await next(g); await g.click(`.setup [data-pl=${a.place}]`); await next(g); await g.fill('#qIn', a.add); await next(g); await g.click('[data-ch=no]'); await next(g);
+  await g.until(() => document.getElementById('setup').hidden && document.querySelector('.ansh'));
+};
+const chips = async (g, o) => { for (const [k, v] of Object.entries(o)) await g.click(`.chips[data-for=${k}] [data-v=${v}]`); };
+const LIFE = { sJob: 'steady', sHouse: 'rent', sCar: 'none', sCarNeed: 'no', sDeps: 'no', sKids: 'no', sBig: 'no', sWill: 'yes' }, INS = { sHealth: 'yes', sHomeIns: 'contents', sIncomeIns: 'yes', sCritical: 'yes', sAccident: 'yes' };
+const pctOf = s => parseFloat((s.match(/([\d.]+)%/) || [])[1]);
 
-// no adventurer until every question is answered, and follow-ups wait for their question
-if (await rpgName() !== await page.evaluate(() => MMA.i18n.en['adv.unknown'])) fail('an adventurer was given before every question was answered');
-if (!(await page.evaluate(() => document.getElementById('fdBigPay').classList.contains('locked')))) fail('the follow-up to big spending is not greyed out');
-const answers = {sJob: 'steady', sCar: 'none', sCarNeed: 'no', sDeps: 'no', sKids: 'no', sBig: 'no', sWill: 'yes', sHealth: 'yes', sHomeIns: 'contents', sIncomeIns: 'yes', sCritical: 'yes', sAccident: 'yes'};
-for (const [id, v] of Object.entries(answers)) await page.selectOption('#' + id, v);
-await page.waitForTimeout(3000);
-if (await rpgName() === await page.evaluate(() => MMA.i18n.en['adv.unknown'])) fail('no adventurer after every question was answered');
-
-for (const live of [100, 121]) {
-  await setLive(live);
-  await page.waitForTimeout(2500);
-  for (const tab of ['tabCalc', 'tabDet', 'tabSum']) {
-    await page.click('#' + tab);
-    await page.waitForTimeout(600);
-    await checkText(`${tab}/live ${live === 121 ? 'forever' : live}`);
+const walks = {
+  async 'first visit to adventurer'() {
+    const g = await open('first visit to adventurer'); await next(g); await next(g);
+    if (!(await g.text('#qErr'))) g.fail('an empty answer was accepted');
+    await g.fill('#qIn', '30'); await next(g); await g.reload(); await g.waitForTimeout(400);
+    if (!/stop working/.test(await g.text('#qH'))) g.fail('halfway answers were not kept');
+    await g.click('#qBack'); await g.click('#qBack'); await setup(g); await g.clean('my plan');
+    await g.click('#carryOn'); await g.click('#setGo'); if (!(await g.text('#qErr'))) g.fail('open questions were skipped');
+    await g.fill('#sIncome', '5,000'); await g.fill('#sCash', '20,000'); await g.waitForTimeout(100); await g.click('#setGo'); await chips(g, LIFE); await g.click('#setGo'); await chips(g, INS); await g.click('#setGo');
+    await g.fill('#rvName', 'Beach house'); if (!/The Hero/.test(await g.text('#setup'))) g.fail('expected The Hero, got ' + await g.text('#setup'));
+    await g.click('#rvQ'); await g.waitForTimeout(1500); await g.clean('quests');
+    if (await g.locator('#rankGrid .rk').count() !== 30) g.fail('there should be 30 adventurers');
+    // trying a change leaves the plan alone until it's kept
+    await g.click('#tabPlan'); await g.click('[data-ed=X]'); await g.click('[data-tg="0.8"]'); await g.until(() => /Level \d+ →/.test(document.getElementById('edChg').textContent));
+    const c = pctOf((await g.text('#edChg')).split('→')[1]); if (!(c >= 80 && c < 81.5)) g.fail('80% gave ' + c);
+    if (await g.inputValue('#monthly') !== '1,500') g.fail('trying changed the plan');
+    await g.click('#edUse'); await g.waitForTimeout(300); if (Math.abs(pctOf(await g.text('.chance')) - c) > 0.05) g.fail('the plan shows a different chance from the trial');
+    // comes back to the plan, not the questions
+    await g.click('#jBtn'); if (!/Beach house/.test(await g.text('#sheetIn'))) g.fail('the journey lost its name');
+    await g.click('#sheetX'); await g.reload(); await g.waitForTimeout(600); if (await g.locator('#setup').isVisible()) g.fail('someone who finished was asked again');
+    // a second journey is a plan of its own
+    await g.click('#jBtn'); await g.click('#jNew'); await setup(g, { saved: '500', add: '100' }); await g.click('#jBtn'); if (await g.locator('.jrow').count() !== 2) g.fail('there should be two journeys');
+    await g.click('.jgo >> nth=0'); await g.waitForTimeout(400); if (Math.abs(pctOf(await g.text('.chance')) - c) > 0.05) g.fail('the first journey changed');
+  },
+  async 'weak plan'() {
+    const g = await open('weak plan'); await setup(g, { age: '45', now: '1500', later: 'same', saved: '3000', place: 'mix', add: '200' });
+    if (!/You’ve started/.test(await g.text('#answer'))) g.fail('a weak plan should start with what’s covered'); if (!/under 0.1%/.test(await g.text('#answer'))) g.fail('the real chance has to stay visible');
+    await g.until(() => document.querySelector('[data-way]')); await g.clean('weak plan'); await g.click('[data-way="0"]'); await g.waitForTimeout(300);
+    if (!/→/.test(await g.text('#tryBar'))) g.fail('trying a step showed nothing'); await g.click('[data-back]'); await g.click('#tabQ'); await g.waitForTimeout(300); if (!/Quests you can finish/.test(await g.text('#smallQuests'))) g.fail('no small quests');
+  },
+  async 'every page, one answer'() {
+    const g = await open('every page, one answer'); await setup(g, { add: '2600' }); await g.waitForTimeout(900); const c = await g.text('.chance');
+    for (const k of ['pEnough', 'pStop', 'pAges', 'pLife', 'compare', 'pKeep', 'pPlans', 'pLeast', 'pMethod']) {
+      await g.click('[data-pane=closer]'); await g.click(`#sheetIn [data-pane=${k}]`); await g.waitForTimeout(k === 'compare' ? 1800 : 500); await g.clean(k);
+      const t = await g.text('#sheetIn'); if (['pAges', 'pPlans', 'compare', 'pStop'].includes(k) && !t.includes(c)) g.fail(`${k} doesn’t show the same ${c}`);
+      await g.click('#sheetX');
+    }
+    if (/100(\.0)?%/.test(await g.text('#answer'))) g.fail('100% is never shown');
+    await g.click('[data-pane=pSure]'); await g.waitForTimeout(900); await g.clean('how sure'); await g.click('#sheetX');
+    await g.click('#tabDet'); await g.evaluate(() => document.querySelectorAll('#pageDet details').forEach(d => { d.open = true; })); await g.clean('my details');
+    await g.fill('#growth', '4'); await g.waitForTimeout(300); if (await g.inputValue('#place')) g.fail('typing a rate should make it your own');
+    await g.fill('#spend', ''); await g.click('#tabPlan'); if (!/One more number/.test(await g.text('#answer'))) g.fail('no spending: there’s nothing to answer yet');
+  },
+  async 'several places'() {
+    const g = await open('several places'); await setup(g); const one = pctOf(await g.text('.chance'));
+    const fill = (i, k, v) => g.fill(`[data-sp="${i}"][data-k=${k}]`, v), pick = (i, k, v) => g.selectOption(`[data-sp="${i}"][data-k=${k}]`, v);
+    await g.click('[data-ed=place]'); await g.click('#sheetIn [data-ed=split]'); await pick(1, 'p', 'world'); await fill(0, 'a', '4000'); await fill(0, 'm', '500'); await fill(1, 'a', '6000'); await fill(1, 'm', '1000'); await g.click('#spSave'); await g.waitForTimeout(500);
+    if (Math.abs(pctOf(await g.text('.chance')) - one) > 0.05) g.fail('two halves of the same thing should give the same answer');
+    await g.click('[data-back]'); await g.click('[data-ed=place]'); await g.click('#sheetIn [data-ed=split]'); await fill(0, 'a', '5000'); await fill(0, 'm', '1000'); await pick(1, 'p', 'btc'); await fill(1, 'a', '5000'); await fill(1, 'm', '500'); await pick(1, 'rk', 'unit'); await fill(1, 'rv', '1'); await fill(1, 'rp', '70000'); await pick(1, 'to', '0'); await g.clean('split');
+    await g.click('#spSave'); await g.waitForTimeout(400); await g.click('[data-use]'); await g.waitForTimeout(400); if (!/2 places/.test(await g.text('#tiles'))) g.fail('the split wasn’t kept');
+    await g.click('[data-pane=pSure]'); await g.until(() => /Bitcoin/.test((document.getElementById('spParts') || {}).innerText || '')); if (!/Adding stops at 1 unit/.test(await g.text('#spParts'))) g.fail('the stop rule isn’t explained'); await g.clean('each place'); await g.click('#sheetX');
+    // most of what's added goes into Bitcoin: the warning has to show even if today's pot is elsewhere
+    await g.click('[data-ed=place]'); await g.click('#sheetIn [data-ed=split]'); await pick(0, 'p', 'bank'); await fill(0, 'a', '20000'); await fill(0, 'm', '0'); await fill(1, 'a', '0'); await fill(1, 'm', '1500'); await pick(1, 'rk', ''); await g.click('#spSave'); await g.waitForTimeout(400);
+    if (!/Don’t rely on it alone/.test(await g.text('#answer'))) g.fail('no Bitcoin warning'); await g.click('[data-use]'); await g.waitForTimeout(400);
+    // a partner's savings are spread like what's held now, not like the monthly amounts
+    await g.click('#tabDet'); await g.evaluate(() => { const s = document.getElementById('two'); s.checked = true; for (const [k, v] of Object.entries({ pAge: '30', pRetire: '60', pStart: '20,000', pMonthly: '0' })) document.getElementById(k).value = v; s.dispatchEvent(new Event('input', { bubbles: true })); }); await g.click('#tabPlan'); await g.waitForTimeout(400); await g.click('[data-pane=pSure]'); await g.until(() => /Left in the bank/.test((document.getElementById('spParts') || {}).innerText || ''));
+    const bank = parseInt((await g.text('#spParts .ptr')).match(/Middle\s*([\d,]+)/)[1].replace(/,/g, ''), 10); if (!(bank > 50000 && bank < 58000)) g.fail('40,000 in the bank should be about 54,000 by 60, got ' + bank);
+  },
+  async 'numbers from the old version'() {
+    const g = await open('numbers from the old version', '', () => { if (!localStorage['paying-in-stop-v4']) localStorage['paying-in-stop-v4'] = JSON.stringify({ raw: { start: '25,000', monthly: '900', age: '35', retire: '62', spend: '1,200', growth: '7', growth2: '5', infl: '3', vol1: '15', vol2: '10', fall: '30', s1: '25', nInc: 1, in1Amt: '300', in1From: '67' }, ui: { tab: 'sum', live: 90, liveSet: true, lang: 'th' } }); });
+    if (await g.locator('#setup').isVisible()) g.fail('old numbers should skip the questions'); if (!/25,000/.test(await g.text('#tiles')) || !/My own %/.test(await g.text('#tiles'))) g.fail('old numbers were changed'); if (!/300 a month from 67/.test(await g.text('#added'))) g.fail('the pension is missing');
+    await g.click('[data-ed=start]'); await g.fill('#stIn', '26,000'); await g.click('#stSave'); await g.waitForTimeout(300); if (!/1,000 further/.test(await g.text('#done'))) g.fail('no word on the new savings'); await g.click('#undoBtn'); await g.waitForTimeout(200); if (await g.inputValue('#start') !== '25,000') g.fail('undo didn’t undo');
+    // a cost the money can't cover counts as running out, on both kinds of sums
+    await g.evaluate(() => { const s = document.getElementById('on1Amt'); s.value = '9,000,000'; document.getElementById('on1Age').value = '45'; s.dispatchEvent(new Event('input', { bubbles: true })); }); await g.waitForTimeout(400); if (!/under 0.1%/.test(await g.text('#answer'))) g.fail('a cost that can’t be paid was forgiven');
+  },
+  async 'God Emperor, theme and example'() {
+    const g = await open('God Emperor, theme and example'); await g.click('#qEx'); await g.waitForTimeout(400); if (!/example/i.test(await g.text('#exBar'))) g.fail('example numbers need a label');
+    if (await g.evaluate(() => (JSON.parse(localStorage['paying-in-stop-v4'] || '{}').raw || {}).sSpend === '1,900')) g.fail('the example was saved as theirs');
+    await g.click('#exStart'); await g.click('#skinPick [data-skin=dino]'); await g.waitForTimeout(900); if (await g.evaluate(() => document.documentElement.dataset.skin) !== 'dino') g.fail('the theme didn’t change');
+    await setup(g, { saved: '30000000', add: '5000' }); await g.click('#carryOn'); await g.fill('#sIncome', '30,000'); await g.fill('#sCash', '60,000'); await g.waitForTimeout(100); await g.click('#setGo'); await chips(g, { ...LIFE, sHouse: 'own' }); await g.click('#setGo'); await chips(g, { ...INS, sHomeIns: 'yes' }); await g.click('#setGo');
+    if (!/Level 29/.test(await g.text('#setup'))) g.fail('expected level 29, got ' + await g.text('#setup')); await g.click('#rvP'); await g.waitForTimeout(300); if (!/99.9%/.test(await g.text('#answer'))) g.fail('the highest chance shown is 99.9%'); await g.clean('top level');
   }
-}
-
-// the stress test: every target really reaches its chance on the page, trying one leaves the plan alone, and “Use” changes it
-await setLive(100);
-await page.waitForTimeout(2500);
-await page.click('#tabSum');
-await page.click('#goStress');
-if (!(await page.evaluate(() => !document.getElementById('pageDet').hidden))) fail('“Improve my chance” did not open the stress test');
-{
-  const val = id => page.evaluate(id => document.getElementById(id).value, id), text = id => page.evaluate(id => document.getElementById(id).textContent, id);
-  const plan = await val('monthly');
-  const rows = await page.evaluate(() => [...document.querySelectorAll('#stTargets button')].map(b => [b.children[0].textContent, +b.dataset.x]));
-  if (rows.map(r => r[0]).join() !== '50%,60%,70%,80%,90%,95%,99%') fail(`the targets should run from 50% to 99% (got ${rows.map(r => r[0])})`);
-  if (rows.some((r, i) => i && r[1] < rows[i - 1][1])) fail('a higher chance should never cost less');
-  for (const [c, x] of rows) {
-    await page.click(`#stTargets button[data-x="${x}"]`);
-    const got = parseFloat(await text('stChance'));
-    if (got < parseFloat(c) || got > parseFloat(c) + 1.5) fail(`investing ${x} should give about ${c}, got ${got}%`);
-  }
-  if (await val('monthly') !== plan) fail('trying an amount changed the plan');
-  await page.click('#stBack');
-  if ((await val('stNum')) !== plan) fail('“Back to my plan” did not go back');
-  await page.fill('#stNum', '2,500');
-  if (await val('stNum') !== '2,500') fail('typing an amount was interrupted');
-  const tried = await text('stChance');
-  await page.click('#stUse');
-  await page.waitForTimeout(3000);
-  if (await val('monthly') !== '2,500') fail('“Use” did not change the plan');
-  // the market test on the Result tab must agree with the stress test
-  const sum = await page.evaluate(() => [...document.querySelectorAll('#smFuture .rrow')].map(r => r.textContent).find(x => x.startsWith(MMA.i18n.en['fl.chance'])));
-  if (!sum.endsWith(tried)) fail(`the Result tab (${sum}) disagrees with the stress test (${tried})`);
-  await page.click('#tabCalc');
-  await page.fill('#spend', '');
-  await page.waitForTimeout(1500);
-  if (!(await page.evaluate(() => document.getElementById('stBody').hidden))) fail('without spending after retirement there is nothing to stress test');
-  await page.fill('#spend', '1,500');
-  await page.waitForTimeout(2500);
-}
-
-// the God Emperor: everything healthy and a pot that never shrinks, even at 5 times the spending
-await page.click('#tabCalc');
-for (const [id, v] of Object.entries({start: '20,000,000', monthly: '5,000', sIncome: '30,000', sCash: '60,000'})) await page.fill('#' + id, v);
-await page.selectOption('#sHouse', 'own'); await page.selectOption('#sHomeIns', 'yes');
-await page.waitForTimeout(5000);
-if (await rpgName() !== 'God Emperor') fail(`expected the God Emperor, got ${await rpgName()}`);
-await page.selectOption('#sWill', 'no');
-await page.waitForTimeout(4000);
-if (await rpgName() !== 'The Emperor') fail(`one Okay answer should drop to The Emperor, got ${await rpgName()}`);
-
-// problems carry a weight: no health cover at all is urgent, so the same rock-solid future drops to At risk
-await page.selectOption('#sWill', 'yes'); await page.selectOption('#sHealth', 'no');
-await page.waitForTimeout(4000);
-{
-  const [name, step, tag] = await page.evaluate(() => [document.getElementById('rpgName').textContent, document.getElementById('rpgHealthName').textContent, (document.querySelector('#ptHealth .sevtag') || {}).textContent]);
-  if (name !== 'Cursed Sorcerer' || step !== 'At risk' || tag !== 'Urgent') fail(`no health cover should be urgent and give the Cursed Sorcerer (got ${name}, ${step}, ${tag})`);
-}
-if (await page.evaluate(() => document.querySelectorAll('#rankGrid .rk').length) !== 30) fail('the adventurer grid should show 30 classes');
-await page.selectOption('#sHealth', 'yes');
-await page.waitForTimeout(3000);
-
-const rank = await page.evaluate(() => document.getElementById('rpgName').textContent);
-console.log('Adventurer shown:', rank);
-if (errors.length) fail('script errors:\n  ' + errors.join('\n  '));
-await browser.close();
-if (problems) process.exit(1);
-console.log('✓ smoke test passed');
+};
+const res = await Promise.allSettled(Object.entries(walks).map(([n, f]) => f().catch(e => { bad++; console.error(`✗ ${n}: ${String(e.message).split('\n').slice(0, 3).join(' ')}`); })));
+await browser.close(); if (bad) process.exit(1); console.log(`✓ ${res.length} walks through the page passed`);
