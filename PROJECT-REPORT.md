@@ -18,7 +18,7 @@ As of 26 December 2026:
 
 - **Live:** the redesigned planner, last changed on 26 December. There are no version numbers or releases.
 - **Unmerged work:** none. All earlier pull requests were merged. Three old branches remain, but their work is in `main`.
-- **Money Tracking** has this version from its release 1.35.0.
+- **Money Tracking** has this version from its release 1.35.1.
 - **Known limits:**
   - Not tried on real iPhones or Android phones when the redesign and the Thai version were made (PRs #2, #15).
   - Older iPhones may clear a website's data after about a week without use, unless it's on the Home Screen (README).
@@ -28,6 +28,16 @@ As of 26 December 2026:
 ## Latest changes
 
 Newest first. Every pull request or push adds an entry here, with what was asked, added, changed, removed and kept, the decisions and their reasons, and what was and wasn't checked.
+
+### 2026-12-26: "What if I stop" is always easy to find
+
+- **Asked for:** the owner thought "what if I stop at age X" had disappeared and couldn't find it on their plan. Its row under the graph showed only when stopping early still left a 75% chance, and theirs was lower.
+- **Added:** "What if I stop work at another age?" under the graph, which opens the slider behind "I stop work at". A walk checks both questions on a strong, a middling and a weak plan.
+- **Changed:** "When can I stop adding money?" is now "What if I stop adding money?" and always shows while money is being added. Its slider moved to the top of the page and gives the chance of lasting to 100 for the age picked, from the same test as the plan; before, it only gave amounts on steady growth.
+- **Removed:** nothing. The note about the mark on the chart hides when there's no mark.
+- **Kept:** the 75% rule for suggesting an age to stop, and its mark on the graph.
+- **Decisions:** always showing both questions was suggested to the owner, who then sent a picture showing they couldn't find them; built as a fix.
+- **Checked:** all tests, English and Thai, light and dark, in a browser at phone size. **Not checked:** real phones.
 
 ### 2026-12-26: A plain answer and a shaded savings graph
 
