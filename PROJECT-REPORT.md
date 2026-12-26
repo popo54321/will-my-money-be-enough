@@ -14,11 +14,11 @@ What was asked, decided, added, changed, removed and kept in this project, from 
 
 ## Where it stands now
 
-As of 24 December 2026:
+As of 26 December 2026:
 
-- **Live:** the redesigned planner, last changed on 23 December (PR #20). There are no version numbers or releases.
-- **Unmerged work:** none. All 20 pull requests were merged. Three old branches remain, but their work is in `main`.
-- **Money Tracking** has this version from its release 1.33.1.
+- **Live:** the redesigned planner, last changed on 26 December. There are no version numbers or releases.
+- **Unmerged work:** none. All earlier pull requests were merged. Three old branches remain, but their work is in `main`.
+- **Money Tracking** has this version from its release 1.34.0.
 - **Known limits:**
   - Not tried on real iPhones or Android phones when the redesign and the Thai version were made (PRs #2, #15).
   - Older iPhones may clear a website's data after about a week without use, unless it's on the Home Screen (README).
@@ -28,6 +28,16 @@ As of 24 December 2026:
 ## Latest changes
 
 Newest first. Every pull request or push adds an entry here, with what was asked, added, changed, removed and kept, the decisions and their reasons, and what was and wasn't checked.
+
+### 2026-12-26: Whole account or only my part
+
+- **Asked for:** a choice, for each shared investment brought in from Money Tracking, between the whole account and only one's own part.
+- **Added:** "How much to count" on each investment owned together, with both amounts shown. A walk through the page checks it.
+- **Changed:** the whole account counts at first. The suggested monthly amount follows the choice unless someone typed their own.
+- **Removed:** nothing.
+- **Kept:** the choice is saved with the plan, so later updates compare the right amount. Investments that aren't owned together look the same as before.
+- **Decisions:** a choice for each account (owner). The whole account comes first because the owner had just asked for the whole sum.
+- **Checked:** all tests, with made-up amounts. **Not checked:** real phones. The Thai wording is written but never shows, because Money Tracking uses the English version.
 
 ### 2026-12-24: This report
 
