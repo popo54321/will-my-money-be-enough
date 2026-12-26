@@ -249,6 +249,21 @@ const walks = {
     // already stopped: where the money is matters
     const at = async p => { await g.evaluate(([p, x]) => { const k = 'paying-in-stop-v4', s = JSON.parse(localStorage.getItem(k)); Object.assign(s.raw, { place: p, growth: x[0], growth2: '7', vol1: x[1], vol2: '11' }); localStorage.setItem(k, JSON.stringify(s)); }, [p, { btc: ['8', '70'], world: ['8', '17'] }[p]]); await g.reload(); await g.waitForTimeout(500); return g.evaluate(() => document.getElementById('answer').innerText); }; if (await at('btc') === await at('world')) g.fail('for someone who has stopped, Bitcoin and world shares give the same answer');
   },
+  async 'what if I stop'() {
+    // a plan between 50% and 75%, a strong one and a weak one: both questions sit under the graph, and the slider answers with the same test
+    const g = await open('what if I stop');
+    await setup(g, { age: '32', now: '45000', later: 'same', saved: '2700000', add: '15500' }); await g.waitForTimeout(900);
+    for (const X of ['15500', '60000', '500']) {
+      await g.evaluate(v => { const m = document.getElementById('monthly'); m.value = v; m.dispatchEvent(new Event('input', { bubbles: true })); }, X); await g.waitForTimeout(1200);
+      if (await g.locator('#ansLinks [data-pane=pStop]').count() !== 1 || await g.locator('#ansLinks [data-ed=retire]').count() !== 1) g.fail(`adding ${X}: the two “what if I stop” questions should always show`);
+      await g.click('#ansLinks [data-pane=pStop]'); await g.until(() => document.querySelector('.stbig'));
+      const pick = async a => { await g.evaluate(a => { const s = document.getElementById('stop'); s.value = a; s.dispatchEvent(new Event('input', { bubbles: true })); }, a); if (!(await g.text('#stopOut')).includes(String(a))) g.fail(`the slider doesn’t say ${a}`); const s = await g.text('.stbig'); return /under/.test(s) ? 0 : pctOf(s); };
+      const got = []; for (const a of [32, 40, 50, 60]) got.push(await pick(a)); if (got.some((c, i) => !(c >= 0) || (i && c < got[i - 1]))) g.fail(`adding ${X}: stopping later should never hurt: ${got}`);
+      await g.clean('stop adding'); await g.click('#sheetX'); if (X !== '500' && got[3] !== pctOf(await g.text('#ansEx .chance'))) g.fail(`carrying on to the end gives ${got[3]}, the plan says ${await g.text('#ansEx .chance')}`);
+    }
+    await g.click('#ansLinks [data-ed=retire]'); if (!/What if I stop work at this age/.test(await g.text('#sheet'))) g.fail('the question about work opens something else'); await g.click('#sheetX');
+    await g.evaluate(() => { const m = document.getElementById('monthly'); m.value = '0'; m.dispatchEvent(new Event('input', { bubbles: true })); }); await g.waitForTimeout(900); if (await g.locator('#ansLinks [data-pane=pStop]').count()) g.fail('nothing is added, so there’s nothing to stop');
+  },
   async 'the ages are steps'() {
     const g = await open('the ages are steps'); await setup(g, { age: '35', now: '20000', later: 'same', saved: '1500000', add: '1000' });
     await g.click('#tabQ'); await g.waitForTimeout(700); const f = await g.text('#scFuture'); if (!/Likely to last to 70/.test(f) || !/Next step: last to 80/.test(f)) g.fail('passing 70 isn’t shown as a step: ' + f); if (/not on track/i.test(await g.evaluate(() => document.body.textContent))) g.fail('a plan is called not on track');
