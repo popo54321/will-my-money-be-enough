@@ -18,7 +18,7 @@ As of 26 December 2026:
 
 - **Live:** the redesigned planner, last changed on 26 December. There are no version numbers or releases.
 - **Unmerged work:** none. All earlier pull requests were merged. Three old branches remain, but their work is in `main`.
-- **Money Tracking** has this version from its release 1.35.1.
+- **Money Tracking** has this version from its release 1.35.2.
 - **Known limits:**
   - Not tried on real iPhones or Android phones when the redesign and the Thai version were made (PRs #2, #15).
   - Older iPhones may clear a website's data after about a week without use, unless it's on the Home Screen (README).
@@ -28,6 +28,16 @@ As of 26 December 2026:
 ## Latest changes
 
 Newest first. Every pull request or push adds an entry here, with what was asked, added, changed, removed and kept, the decisions and their reasons, and what was and wasn't checked.
+
+### 2026-12-26: Commas while typing
+
+- **Asked for:** amounts were hard to read while typing, because the commas only came after leaving the box.
+- **Added:** commas as you type, in every amount box: the first test, the month page, trying a change, several places, investments from Money Tracking, and My details.
+- **Changed:** deleting next to a comma takes the digit before it. The cursor stays where it was.
+- **Removed:** nothing.
+- **Kept:** ages and percentages, which don't need commas.
+- **Decisions:** done in every amount box, not only the two in the owner's pictures, because they all had the same fault.
+- **Checked:** all tests, with a new walk that types in the boxes. **Not checked:** real phone keyboards.
 
 ### 2026-12-26: "What if I stop" is always easy to find
 

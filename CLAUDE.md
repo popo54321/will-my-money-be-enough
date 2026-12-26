@@ -28,6 +28,7 @@ A static, no-build web app: plain HTML, CSS and JavaScript. Read `README.md` fir
 - **What comes first:** a month that doesn’t balance, then expensive debt (`firstThing()`), then earning more and saving the extra (`openEarn()`; it leads with 10 or more years of work ahead, otherwise working longer does), then adding more. Never ask for more than someone has spare, and never tell a retired person to work or save more.
 - **Finance is the usual theme** (`financial`, called Classic until the owner renamed it); the original look was removed at the owner’s request.
 - **The third page is “Who am I?” (ฉันคือใคร),** renamed from Quests by the owner. No “quest”, “mission” or ภารกิจ in any theme: every theme uses the same plain words from `en.js` and `th.js` for what to do next.
+- **Commas** go in while an amount is typed, in every amount box (`COMMAS`, `commas()`), not only after leaving it. A new amount box outside `data-money` has to be added to `COMMAS`.
 - **Large text:** `measure()` sets `html.big`; everything then stacks.
 - **Wording:** plain British English, short and specific, no sayings, no praise that isn’t earned. Say savings, add and stop work (not pot, invest, retire).
 - **Places:** the growth guess is the middle case and is never lowered to be safe (the futures add the bad years), never rank them, never suggest switching in a quest. Bitcoin starts at 6% a year, the owner's choice; growth is always before inflation, which is taken off once in the model.
