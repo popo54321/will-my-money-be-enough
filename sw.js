@@ -1,7 +1,7 @@
 // Offline support for the hosted page (GitHub Pages and the like); never used inside claude.ai.
 // Network first: online you always get the newest version, offline you get the last one you saw.
 // Bump VERSION to drop old caches. Money Tracking lives on the same site, so only touch this app's own caches (wmmbe-).
-const VERSION = 'wmmbe-v23';
+const VERSION = 'wmmbe-v24';
 const CORE = ['./', 'index.html', 'css/styles.css', 'css/app.css', 'fonts/nunito.woff2', 'js/app.js', 'js/sim.js', 'js/places.js', 'js/icons.js', 'js/i18n/en.js', 'js/i18n/th.js', 'themes/th.js', 'fonts/noto-sans-thai-looped.woff2',
   'themes/themes.css', 'themes/loader.js', 'themes/lines.js', 'themes/fantasy.js', 'themes/dino.js', 'themes/queenbee.js', 'themes/space.js', 'themes/wildlife.js', 'themes/financial.js',
   'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];

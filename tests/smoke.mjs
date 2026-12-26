@@ -249,6 +249,22 @@ const walks = {
     // already stopped: where the money is matters
     const at = async p => { await g.evaluate(([p, x]) => { const k = 'paying-in-stop-v4', s = JSON.parse(localStorage.getItem(k)); Object.assign(s.raw, { place: p, growth: x[0], growth2: '7', vol1: x[1], vol2: '11' }); localStorage.setItem(k, JSON.stringify(s)); }, [p, { btc: ['8', '70'], world: ['8', '17'] }[p]]); await g.reload(); await g.waitForTimeout(500); return g.evaluate(() => document.getElementById('answer').innerText); }; if (await at('btc') === await at('world')) g.fail('for someone who has stopped, Bitcoin and world shares give the same answer');
   },
+  async 'commas while typing'() {
+    const g = await open('commas while typing'), type = async (sel, keys, want) => { await g.click(sel); await g.fill(sel, ''); await g.locator(sel).pressSequentially(keys); const v = await g.inputValue(sel); if (v !== want) g.fail(`typing ${keys} in ${sel} shows ${v}, not ${want}`); };
+    await next(g); await type('#qIn', '30', '30'); await next(g); await type('#qIn', '60', '60'); await next(g); await type('#qIn', '45000', '45,000'); await next(g); await g.click('[data-ch=own]'); await type('#qIn', '30000', '30,000'); await next(g);
+    await type('#qIn', '0', '0'); await type('#qIn', '0500', '500'); await type('#qIn', '5555555', '5,555,555');
+    // the cursor stays by the same digit, and deleting next to a comma takes a digit away
+    const at = i => g.evaluate(i => document.getElementById('qIn').setSelectionRange(i, i), i), see = async (keys, want, pos) => { for (const k of keys) await g.keyboard.press(k); const [v, p] = await g.evaluate(() => { const e = document.getElementById('qIn'); return [e.value, e.selectionStart]; }); if (v !== want || p !== pos) g.fail(`${keys} gave ${v} at ${p}, not ${want} at ${pos}`); };
+    await type('#qIn', '1234567', '1,234,567'); await at(5); await see(['9'], '12,349,567', 6); await see(['Backspace'], '1,234,567', 5); await at(6); await see(['Backspace'], '123,567', 3); await see(['Delete'], '12,367', 4); await see(['Home', 'Delete'], '2,367', 0); await type('#qIn', '2700000', '2,700,000'); await next(g);
+    await g.click('.setup [data-pl=world]'); await next(g); await type('#qIn', '15500', '15,500'); if (!/186,000/.test(await g.text('#qYear'))) g.fail('the yearly amount is wrong while typing'); await next(g); await g.click('[data-ch=yes]'); await type('#qAmt', '10000', '10,000'); await g.click('[data-ch=no]'); await next(g);
+    await type('#sIncome', '50000', '50,000'); await type('#sCash', '100000', '100,000'); await planOnly(g); await g.until(() => document.querySelector('.ansh'));
+    if (await g.inputValue('#start') !== '2,700,000' || await g.inputValue('#monthly') !== '15,500') g.fail('the plan got a different amount from the one typed');
+    await g.click('[data-ed=X]'); await type('#edNum', '1234567', '1,234,567'); await g.click('#sheetX'); await g.click('[data-ed=start]'); await type('#stIn', '7654321', '7,654,321'); await g.click('#sheetX');
+    // every amount box in My details, and rates left alone
+    await g.click('#tabDet'); await g.evaluate(() => { document.querySelectorAll('#pageDet details').forEach(d => { d.open = true; }); });
+    const wrong = await g.evaluate(() => [...document.querySelectorAll('[data-money]')].filter(e => { const was = e.value; e.value = '1234567.5'; e.dispatchEvent(new InputEvent('input', { bubbles: true })); const bad = e.value !== '1,234,567.5'; e.value = was; return bad; }).map(e => e.id)); if (wrong.length) g.fail('no commas in ' + wrong);
+    await g.evaluate(() => { const e = document.getElementById('growth'); e.value = '7.25'; e.dispatchEvent(new InputEvent('input', { bubbles: true })); }); if (await g.inputValue('#growth') !== '7.25') g.fail('a growth rate was changed');
+  },
   async 'what if I stop'() {
     // a plan between 50% and 75%, a strong one and a weak one: both questions sit under the graph, and the slider answers with the same test
     const g = await open('what if I stop');
