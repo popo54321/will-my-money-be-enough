@@ -53,4 +53,10 @@ check(places.all.every(x => x.g > 0 && x.g < 10 && x.v > 0 && x.g2 <= 7), 'no gu
 { const h = f => [part('world', 25000, 0.6, { f }), part('gold', 25000, 0.4, { f })], go = o => sim.open(plan({ p: o })).run(3000).n[100], none = go({ hold: h(0) });
   check(go({ hold: h(0.01), feesR: 0 }) === go({ hold: h(undefined), fees: 0.01, feesR: 0 }) && go({ hold: h(0.01), feesR: 0 }) < none, 'a fee on each place should equal the same fee on the plan'); check(go({ hold: h(0), feesR: 0.01 }) < none, 'a fee after stopping should count'); }
 check(places.all.every(x => x.f >= 0 && x.f <= 0.6 && x.f2 >= 0) && ['gold', 'btc', 'bank', 'deposit'].every(k => places.by(k).f === 0) && places.by('world').f === 0.06, 'typical fund fees');
+// the savings graph and the sentence above it have to agree with the test itself
+for (const o of [{}, { legacy: 80000 }, { ones: [[5, -400000], [12, 20000]] }]) { const S = sim.open(plan(o)), r = S.run(3000), c = S.curve(3000), M = c.q.length >> 1, f = S.fan(3000);
+  check(c.q.length === sim.LEVELS.length && sim.LEVELS[M] === 0.5 && c.q[M].every((v, y) => v === f.f50[y]), 'the middle line should be the middle future'); check(c.q.every((a, i) => !i || a.every((v, y) => v >= c.q[i - 1][y])), 'the shades should not cross');
+  check(c.gone.every((z, y) => !y || z >= c.gone[y - 1] - 1e-12), 'a future that has run out stays run out');
+  for (const a of [70, 80, 90]) check(Math.abs(c.gone[a - 40] - (1 - r.n[a] / 10000)) < 1e-6 && (r.early[a] === null) === (r.n[a] === 10000) && (r.early[a] === null || r.early[a] < a), `run out before ${a}: ${c.gone[a - 40]} against ${1 - r.n[a] / 10000}`);
+  check(c.q[0].every((v, y) => (v > 0) || c.gone[y] > 0.005), 'where the shade reaches zero, some futures have run out'); }
 if (bad) process.exit(1); console.log('✓ the market test matches month-by-month sums; splits and stop rules hold');

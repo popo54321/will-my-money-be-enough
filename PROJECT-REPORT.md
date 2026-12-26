@@ -18,7 +18,7 @@ As of 26 December 2026:
 
 - **Live:** the redesigned planner, last changed on 26 December. There are no version numbers or releases.
 - **Unmerged work:** none. All earlier pull requests were merged. Three old branches remain, but their work is in `main`.
-- **Money Tracking** has this version from its release 1.34.0.
+- **Money Tracking** has this version from its release 1.35.0.
 - **Known limits:**
   - Not tried on real iPhones or Android phones when the redesign and the Thai version were made (PRs #2, #15).
   - Older iPhones may clear a website's data after about a week without use, unless it's on the Home Screen (README).
@@ -28,6 +28,16 @@ As of 26 December 2026:
 ## Latest changes
 
 Newest first. Every pull request or push adds an entry here, with what was asked, added, changed, removed and kept, the decisions and their reasons, and what was and wasn't checked.
+
+### 2026-12-26: A plain answer and a shaded savings graph
+
+- **Asked for:** a graph that shows where the 10,000 futures gather and spread out, for people who don't understand percentages: "20% of not lasting" felt much scarier than it should.
+- **Added:** a sentence at the top of My plan ("Your money will probably last to 100"), how many futures out of ten that is, and the age the money usually runs out in the rest. Buttons for 70, 80, 90 and 100 change it. The graph has ten steps of shade and an orange strip for futures that have run out. New checks compare the words, the chance and the graph with each other.
+- **Changed:** the exact chance is small, at the end. The shade now covers 98 of every 100 futures; before, 80. The graph uses all 10,000 futures, before 4,000, because the outer edge rests on few of them. Tapping the graph gives the middle and the range half the futures fall in.
+- **Removed:** the big percentage, the line about bad years (it gave a second run-out age that clashed with the sentence) and the "bad to good run" key.
+- **Kept:** every chance and the test behind it, the list of steps with "Never" (now under "Chance at each age"), and the encouraging text for plans under 50%.
+- **Decisions:** the stepped shade, the orange, no dots, and seeing a prototype first (owner). The shade was widened after the owner asked why there was a gap above the orange: the worst 1 in 10 weren't drawn. Fractions say "almost" or "more than" when they aren't close, so they never flatter.
+- **Checked:** all tests, all six themes in light and dark, Thai, very large text, and a weak plan, in a browser at phone size. **Not checked:** real phones. On a processor slowed to a quarter, drawing the graph took about 0.36 seconds, before 0.13.
 
 ### 2026-12-26: Whole account or only my part
 
